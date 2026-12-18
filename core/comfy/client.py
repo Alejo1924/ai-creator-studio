@@ -8,6 +8,8 @@ from typing import Any
 
 import httpx
 
+from core.comfy.workflows import WorkflowError, validate_workflow
+
 
 class ComfyError(RuntimeError):
     pass
@@ -37,9 +39,13 @@ class ComfyClient:
         self.timeout = timeout
 
     def submit(self, workflow: dict[str, Any]) -> str:
+        try:
+            validate_workflow(workflow)  # requisitos 7.2 y 7.3 en el punto de envío
+        except WorkflowError as e:
+            raise ComfyError(f"workflow rechazado: {e}") from e
         r = self._http.post("/prompt", json={"prompt": workflow, "client_id": str(uuid.uuid4())})
         if r.status_code != 200:
-            raise ComfyError(f"/prompt falló: {r.status_code}")
+            raise ComfyError(f"/prompt falló: {r.status_code} {r.text[:200]}")
         pid = r.json().get("prompt_id")
         if not pid:
             raise ComfyError("/prompt sin prompt_id")
@@ -62,7 +68,9 @@ class ComfyClient:
                     raise ComfyError(f"ejecución fallida en ComfyUI: {prompt_id}")
                 outputs = entry.get("outputs", {})
                 images = [img for o in outputs.values() for img in o.get("images", [])]
-                if outputs or status.get("completed"):
+                if status.get("completed") is True or (
+                    status.get("status_str") == "success" and outputs
+                ):
                     return ComfyResult(prompt_id, images, outputs)
             if time.monotonic() > deadline:
                 raise ComfyError(f"timeout esperando {prompt_id}")

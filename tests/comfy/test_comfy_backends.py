@@ -11,7 +11,7 @@ from core.backends import (
     RunPodServerlessBackend,
     select_backend,
 )
-from core.comfy import ComfyClient, WorkflowError, load_workflow
+from core.comfy import ComfyClient, ComfyError, WorkflowError, load_workflow
 
 
 def mock_comfy() -> httpx.Client:
@@ -54,13 +54,62 @@ def test_workflow_rejects_faceswap_and_missing_watermark(tmp_path) -> None:  # t
 
 
 def test_client_run() -> None:
-    res, data = ComfyClient("http://c", client=mock_comfy(), poll_interval=0).run({"1": {}})
+    wf = load_workflow("image_sfw_v1")
+    res, data = ComfyClient("http://c", client=mock_comfy(), poll_interval=0).run(wf)
     assert res.prompt_id == "p1" and data == [b"PNG"]
 
 
 def test_pod_and_local_run() -> None:
-    assert RunPodPodBackend("pod", "http://c", client=mock_comfy()).run_workflow({})[1] == [b"PNG"]
-    assert LocalBackend("loc", "http://c", client=mock_comfy()).run_workflow({})[1] == [b"PNG"]
+    wf = load_workflow("image_sfw_v1")
+    assert RunPodPodBackend("pod", "http://c", client=mock_comfy()).run_workflow(wf)[1] == [b"PNG"]
+    assert LocalBackend("loc", "http://c", client=mock_comfy()).run_workflow(wf)[1] == [b"PNG"]
+
+
+def _counting_client(calls: list[str]) -> httpx.Client:
+    def h(req: httpx.Request) -> httpx.Response:
+        calls.append(req.url.path)
+        return httpx.Response(200, json={"prompt_id": "p1", "id": "j"})
+
+    return httpx.Client(transport=httpx.MockTransport(h), base_url="http://c")
+
+
+def test_submit_rejects_faceswap_without_http() -> None:
+    wf = load_workflow("image_sfw_v1")
+    wf["20"] = {"class_type": "ReActorFaceSwap", "inputs": {}}
+    calls: list[str] = []
+    with pytest.raises(ComfyError):
+        ComfyClient("http://c", client=_counting_client(calls)).submit(wf)
+    sl = RunPodServerlessBackend("s", "http://c", client=_counting_client(calls))
+    with pytest.raises(ComfyError):
+        sl.run_workflow(wf)
+    assert calls == []
+
+
+def test_watermark_orphan_and_params_rejected() -> None:
+    wf = load_workflow("image_sfw_v1")
+    wf["9"]["inputs"]["images"] = ["7", 0]  # SaveImage se salta el watermark
+    calls: list[str] = []
+    with pytest.raises(ComfyError):
+        ComfyClient("http://c", client=_counting_client(calls)).submit(wf)
+    assert calls == []
+    with pytest.raises(WorkflowError):
+        load_workflow("image_sfw_v1", {"Watermark": {"text": ""}})
+
+
+def test_wait_requires_completed() -> None:
+    def h(req: httpx.Request) -> httpx.Response:
+        img = {"filename": "a.png"}
+        body = {"p1": {"status": {"completed": False}, "outputs": {"9": {"images": [img]}}}}
+        return httpx.Response(200, json=body)
+
+    c = httpx.Client(transport=httpx.MockTransport(h), base_url="http://c")
+    with pytest.raises(ComfyError):
+        ComfyClient("http://c", client=c, poll_interval=0, timeout=0.01).wait("p1")
+
+
+def test_repr_hides_api_key() -> None:
+    b = RunPodServerlessBackend("s", "http://x", api_key="SECRET-KEY")
+    assert "SECRET" not in repr(b)
 
 
 def test_serverless_run() -> None:
@@ -72,7 +121,7 @@ def test_serverless_run() -> None:
 
     c = httpx.Client(transport=httpx.MockTransport(h), base_url="http://s")
     b = RunPodServerlessBackend("sl", "http://s", client=c, poll_interval=0)
-    assert b.run_workflow({})[1] == [b"X"]
+    assert b.run_workflow(load_workflow("image_sfw_v1"))[1] == [b"X"]
 
 
 def test_runpod_always_adult_false() -> None:

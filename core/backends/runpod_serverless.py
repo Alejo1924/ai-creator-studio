@@ -8,6 +8,7 @@ import httpx
 
 from core.backends.base import RunPodBackend
 from core.comfy.client import ComfyError
+from core.comfy.workflows import WorkflowError, validate_workflow
 
 
 class RunPodServerlessBackend(RunPodBackend):
@@ -28,6 +29,7 @@ class RunPodServerlessBackend(RunPodBackend):
         **kw: Any,
     ) -> None:
         super().__init__(name, endpoint, active=active, **kw)
+        # La api_key solo vive en los headers del cliente httpx; no se guarda como atributo.
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = client or httpx.Client(
             base_url=endpoint.rstrip("/"), headers=headers, timeout=30.0
@@ -35,10 +37,17 @@ class RunPodServerlessBackend(RunPodBackend):
         self.poll_interval = poll_interval
         self.timeout = timeout
 
+    def __repr__(self) -> str:
+        return f"RunPodServerlessBackend(name={self.name!r}, endpoint={self.endpoint!r})"
+
     def run_workflow(self, workflow: dict[str, Any]) -> tuple[Any, list[bytes]]:
+        try:
+            validate_workflow(workflow)
+        except WorkflowError as e:
+            raise ComfyError(f"workflow rechazado: {e}") from e
         r = self._http.post("/run", json={"input": {"workflow": workflow}})
         if r.status_code != 200:
-            raise ComfyError(f"/run falló: {r.status_code}")
+            raise ComfyError(f"/run falló: {r.status_code} {r.text[:200]}")
         job_id = r.json()["id"]
         deadline = time.monotonic() + self.timeout
         while True:
