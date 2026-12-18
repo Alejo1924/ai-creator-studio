@@ -1,0 +1,15 @@
+# Plantillas de movimiento para Wan I2V (texto neutro y SFW). fps del workflow: 16.
+# Duración = length / 16 s; el clip debe durar entre 3 y 5 s (49 a 81 frames).
+templates:
+  gentle_breeze:
+    prompt: "slow gentle camera push-in, hair moving softly in the breeze, natural light"
+    length: 65
+  smile_turn:
+    prompt: "the person turns slightly toward the camera and smiles, subtle natural motion"
+    length: 65
+  walk_street:
+    prompt: "the person walks calmly along a city street, camera tracks alongside, daylight"
+    length: 81
+  cafe_sip:
+    prompt: "the person lifts a coffee cup and looks out the window, soft interior light"
+    length: 49

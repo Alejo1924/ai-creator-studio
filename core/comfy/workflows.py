@@ -68,13 +68,21 @@ def validate_workflow(wf: dict[str, Any]) -> None:
     if not saves:
         raise WorkflowError("el workflow no tiene nodo de guardado")
     for n in saves:
-        src = {
-            _source(v)
-            for k, v in n.get("inputs", {}).items()
-            if k in ("images", "image", "video")
-        }
-        if not src & set(wm_ids):
+        if not _upstream(wf, n) & set(wm_ids):
             raise WorkflowError("el guardado debe tomar su entrada del nodo de watermark")
+
+
+def _upstream(wf: dict[str, Any], node: dict[str, Any]) -> set[str]:
+    """Ids de todos los nodos aguas arriba de `node` (sigue los enlaces de entrada)."""
+    seen: set[str] = set()
+    stack = [node]
+    while stack:
+        for v in stack.pop().get("inputs", {}).values():
+            src = _source(v)
+            if src is not None and src not in seen and src in wf:
+                seen.add(src)
+                stack.append(wf[src])
+    return seen
 
 
 def load_workflow(
