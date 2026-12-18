@@ -10,7 +10,7 @@ x-app: &app
     dockerfile: infra/docker/app.Dockerfile
   restart: unless-stopped
   environment:
-    POSTGRES_URL: postgresql+psycopg://${POSTGRES_USER:?definir POSTGRES_USER}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?definir POSTGRES_DB}
+    POSTGRES_URL: postgresql://${POSTGRES_USER:?definir POSTGRES_USER}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?definir POSTGRES_DB}
     REDIS_URL: redis://redis:6379/0
     R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
     R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
