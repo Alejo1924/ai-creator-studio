@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Any
 
 from apps.common.db import audit
 from apps.common.gate import GateFn
 from apps.common.jobqueue import JobQueue
+from apps.common.notifier import Notifier, PendingAsset
 from apps.common.ports import ComfyClient, Storage, Watermarker
 from apps.common.service import Conn, gate_check
+
+log = logging.getLogger("worker")
 
 
 def _block(conn: Conn, job_id: str, reason: str) -> str:
@@ -17,6 +21,19 @@ def _block(conn: Conn, job_id: str, reason: str) -> str:
     audit(conn, "job", job_id, "job.blocked", "worker", {"reason": reason})
     conn.commit()
     return "blocked"
+
+
+def _notify(
+    notifier: Notifier | None, rating: str, staged: list[tuple[uuid.UUID, str, Any]], total: int
+) -> None:
+    if notifier is None:
+        return
+    try:  # un aviso fallido jamás afecta al job
+        notifier.notify_pending(
+            [PendingAsset(str(a), o.kind, rating) for a, _, o in staged], total
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("notifier falló (%s)", type(exc).__name__)
 
 
 def process_job(
@@ -27,6 +44,7 @@ def process_job(
     watermarker: Watermarker,
     storage: Storage,
     gate: GateFn,
+    notifier: Notifier | None = None,
 ) -> str:
     job = conn.execute("SELECT * FROM jobs WHERE id=%s FOR UPDATE", (job_id,)).fetchone()
     if job is None or job["status"] != "queued":
@@ -88,8 +106,12 @@ def process_job(
             )
         conn.execute("UPDATE jobs SET status='done', error=NULL WHERE id=%s", (job_id,))
         audit(conn, "job", job_id, "job_done", "worker", {"assets": len(staged)})
+        total = conn.execute(
+            "SELECT count(*) AS n FROM assets WHERE review_status='pending'"
+        ).fetchone()
         conn.commit()
         queue.done(job_id)
+        _notify(notifier, job["content_rating"], staged, int(total["n"]) if total else 0)
         return "done"
     except Exception as exc:  # noqa: BLE001 - cualquier fallo se reintenta o se marca failed
         conn.rollback()
