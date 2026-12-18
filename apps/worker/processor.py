@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+import math
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from apps.common.db import audit
@@ -23,6 +25,16 @@ def _block(conn: Conn, job_id: str, reason: str) -> str:
     return "blocked"
 
 
+def _valid_cost(value: float | None, job_id: str) -> float | None:
+    """Costo por job (hito 9): solo valores finitos y >= 0; si no, se descarta con aviso."""
+    if value is None:
+        return None
+    if not math.isfinite(value) or value < 0:
+        log.warning("costo inválido ignorado para job %s", job_id)
+        return None
+    return round(value, 6)
+
+
 def _notify(
     notifier: Notifier | None, rating: str, staged: list[tuple[uuid.UUID, str, Any]], total: int
 ) -> None:
@@ -40,7 +52,7 @@ def process_job(
     conn: Conn,
     queue: JobQueue,
     job_id: str,
-    comfy: ComfyClient,
+    comfy: ComfyClient | Callable[[dict[str, Any]], ComfyClient],
     watermarker: Watermarker,
     storage: Storage,
     gate: GateFn,
@@ -71,7 +83,8 @@ def process_job(
     conn.commit()
 
     try:
-        outputs = comfy.run(
+        client = comfy(backend) if callable(comfy) else comfy  # adaptador por tipo de backend
+        result = client.run(
             backend["endpoint"],
             job["workflow_name"],
             {
@@ -83,8 +96,10 @@ def process_job(
                 "model": job["model"],
             },
         )
+        outputs = result.outputs
         if not outputs:
             raise RuntimeError("ComfyUI no devolvió resultados")
+        cost = _valid_cost(result.cost_usd, job_id)
         staged: list[tuple[uuid.UUID, str, Any]] = []
         for i, out in enumerate(outputs):
             # Sec. 7.3: no se confía en el flag del workflow; se verifica la marca real y,
@@ -104,8 +119,12 @@ def process_job(
                 (asset_id, job_id, key, out.kind, out.width, out.height, out.duration_s,
                  out.watermark_applied),
             )
-        conn.execute("UPDATE jobs SET status='done', error=NULL WHERE id=%s", (job_id,))
-        audit(conn, "job", job_id, "job_done", "worker", {"assets": len(staged)})
+        conn.execute(
+            "UPDATE jobs SET status='done', error=NULL, cost_usd=%s WHERE id=%s", (cost, job_id)
+        )
+        audit(conn, "job", job_id, "job.done", "worker",
+              {"assets": len(staged), "cost_usd": cost, "backend": backend["name"],
+               "backend_type": backend["type"]})
         total = conn.execute(
             "SELECT count(*) AS n FROM assets WHERE review_status='pending'"
         ).fetchone()

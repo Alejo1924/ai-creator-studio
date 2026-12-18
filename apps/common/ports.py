@@ -23,8 +23,17 @@ class ComfyOutput:
     watermark_applied: bool = False  # lo marca el workflow ("AI generated")
 
 
+@dataclass
+class RunResult:
+    """Resultado de un workflow (contrato 02). cost_usd: costo del job (Serverless), si se conoce."""
+
+    outputs: list[ComfyOutput]
+    prompt_id: str | None = None
+    cost_usd: float | None = None
+
+
 class ComfyClient(Protocol):
-    def run(self, endpoint: str, workflow_name: str, params: dict[str, Any]) -> list[ComfyOutput]:
+    def run(self, endpoint: str, workflow_name: str, params: dict[str, Any]) -> RunResult:
         """Envía el workflow (POST /prompt), espera /history y descarga /view."""
 
 
@@ -55,27 +64,31 @@ class MockComfyClient:
     """Mock de la API de ComfyUI. `workflow_watermarks=False` simula un workflow sin marca."""
 
     def __init__(
-        self, workflow_watermarks: bool = True, fail_times: int = 0, spoof_flag: bool = False
+        self,
+        workflow_watermarks: bool = True,
+        fail_times: int = 0,
+        spoof_flag: bool = False,
+        cost_usd: float | None = None,
     ):
         self.workflow_watermarks = workflow_watermarks
         self.fail_times = fail_times
         self.spoof_flag = spoof_flag  # miente: flag true sin marca real
+        self.cost_usd = cost_usd  # simula el costo que reporta RunPod Serverless
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
 
-    def run(self, endpoint: str, workflow_name: str, params: dict[str, Any]) -> list[ComfyOutput]:
+    def run(self, endpoint: str, workflow_name: str, params: dict[str, Any]) -> RunResult:
         self.calls.append((endpoint, workflow_name, params))
         if self.fail_times > 0:
             self.fail_times -= 1
             raise RuntimeError("mock comfy: fallo simulado")
-        return [
-            ComfyOutput(
-                data=b"\x89PNG-mock" + (WM if self.workflow_watermarks else b""),
-                kind="image",
-                width=1024,
-                height=1024,
-                watermark_applied=self.workflow_watermarks or self.spoof_flag,
-            )
-        ]
+        out = ComfyOutput(
+            data=b"\x89PNG-mock" + (WM if self.workflow_watermarks else b""),
+            kind="image",
+            width=1024,
+            height=1024,
+            watermark_applied=self.workflow_watermarks or self.spoof_flag,
+        )
+        return RunResult([out], prompt_id="mock-prompt", cost_usd=self.cost_usd)
 
 
 class MockWatermarker:
