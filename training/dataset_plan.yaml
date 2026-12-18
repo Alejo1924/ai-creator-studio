@@ -1,0 +1,35 @@
+# Plan de las 20 imágenes de prueba del LoRA (hito 4). Todo SFW y neutro.
+# Cada imagen se GENERA con el propio sistema (workflow image_sfw_v1, sin LoRA, semilla fija)
+# y se aprueba por un revisor humano antes de entrar al dataset.
+persona:
+  trigger_word: pers0na_ai
+  fictional: true
+  apparent_age_min: 25      # >= 25 (sección 7.1); el revisor descarta lo que parezca menor
+provenance:
+  source: generated_by_system   # NUNCA fotos de personas reales ni de terceros (7.2)
+  third_party_images: false
+  face_swap: false
+review:
+  human_reviewer_required: true
+  reject_if_looks_minor: true
+images:
+  - {id: 01, shot: close-up portrait, angle: frontal, light: soft daylight, outfit: white shirt}
+  - {id: 02, shot: close-up portrait, angle: three-quarter left, light: soft daylight, outfit: white shirt}
+  - {id: 03, shot: close-up portrait, angle: three-quarter right, light: golden hour, outfit: denim jacket}
+  - {id: 04, shot: close-up portrait, angle: profile, light: window light, outfit: knit sweater}
+  - {id: 05, shot: medium shot, angle: frontal, light: overcast, outfit: trench coat}
+  - {id: 06, shot: medium shot, angle: three-quarter left, light: office interior, outfit: blazer}
+  - {id: 07, shot: medium shot, angle: three-quarter right, light: cafe interior, outfit: casual dress}
+  - {id: 08, shot: medium shot, angle: from behind turning, light: golden hour, outfit: summer top}
+  - {id: 09, shot: full body, angle: frontal, light: daylight, outfit: jeans and t-shirt}
+  - {id: 10, shot: full body, angle: three-quarter, light: city street, outfit: long coat}
+  - {id: 11, shot: full body, angle: walking, light: park, outfit: sporty outfit}
+  - {id: 12, shot: full body, angle: sitting on bench, light: daylight, outfit: casual dress}
+  - {id: 13, shot: close-up portrait, angle: frontal, light: night city lights, outfit: leather jacket}
+  - {id: 14, shot: medium shot, angle: frontal, light: beach sunset, outfit: linen shirt}
+  - {id: 15, shot: medium shot, angle: laughing, light: daylight, outfit: striped top}
+  - {id: 16, shot: close-up portrait, angle: looking down, light: soft daylight, outfit: scarf}
+  - {id: 17, shot: medium shot, angle: holding coffee cup, light: cafe interior, outfit: sweater}
+  - {id: 18, shot: full body, angle: travel, light: airport terminal, outfit: travel clothes}
+  - {id: 19, shot: medium shot, angle: reading book, light: library, outfit: cardigan}
+  - {id: 20, shot: close-up portrait, angle: frontal, light: studio neutral background, outfit: plain tee}
