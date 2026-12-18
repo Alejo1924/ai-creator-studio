@@ -1,9 +1,9 @@
-/* Panel de aprobación. Fuente de datos: mock hasta que exista el contrato MH-123.
-   Contrato supuesto (ajustar a MH-123):
-     GET  /api/assets?review_status=pending  -> [{id, kind, preview_url, width, height, duration_s,
-          watermark_applied, content_rating, target, prompt, seed, model, lora, backend, review_status}]
-     POST /api/assets/{id}/review {decision: "approve"|"reject", notes} -> asset actualizado
-   Las URLs de vista previa deben ser URLs firmadas de corta vida (bucket R2 privado, SPEC §7.8). */
+/* Panel de aprobación. Contrato: docs/contracts/04-api-panel.md (MH-123).
+     GET  /api/assets?review_status=pending -> {items:[Asset], next_cursor}
+     GET  /api/assets/{id}                  -> Asset con preview_url prefirmada (<=300 s)
+     POST /api/assets/{id}/approve|reject   {notes} -> Asset (409 watermark_missing, destination_not_sfw,
+                                            already_reviewed; reject sin notas -> 422 notes_required)
+   USE_MOCK solo cambia el origen de datos. Las URLs de vista previa deben ser URLs firmadas de corta vida (bucket R2 privado, SPEC §7.8). */
 (function () {
   "use strict";
   var L = window.PanelLogic;
@@ -24,26 +24,40 @@
   var $ = function (id) { return document.getElementById(id); };
   var state = { items: [], sel: null };
 
-  function load() {
-    if (USE_MOCK) return Promise.resolve(JSON.parse(JSON.stringify(MOCK)));
-    return fetch("/api/assets?review_status=pending").then(function (r) {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
+  // Errores del contrato: {"error": {"code", "message"}}; 401 = sesión caducada.
+  function failure(r) {
+    if (r.status === 401) { window.location.href = "/"; }
+    return r.json().catch(function () { return {}; }).then(function (b) {
+      var e = (b && b.error) || {};
+      throw new Error((e.code ? e.code + ": " : "") + (e.message || "HTTP " + r.status));
     });
   }
 
+  function load() {
+    if (USE_MOCK) return Promise.resolve(JSON.parse(JSON.stringify(MOCK)));
+    return fetch("/api/assets?review_status=pending").then(function (r) {
+      return r.ok ? r.json() : failure(r);
+    }).then(function (page) { return page.items; }); // TODO: paginar con next_cursor
+  }
+
+  // preview_url es prefirmada y de corta vida: no se cachea, se pide al seleccionar.
+  function fetchDetail(asset) {
+    if (USE_MOCK) return Promise.resolve(asset);
+    return fetch("/api/assets/" + encodeURIComponent(asset.id)).then(function (r) {
+      return r.ok ? r.json() : failure(r);
+    });
+  }
+
+  // El revisor lo pone el servidor desde la sesión; nunca se envía en el body.
   function send(asset, decision, notes) {
     if (USE_MOCK) {
       return Promise.resolve({ id: asset.id, review_status: decision === "approve" ? "approved" : "rejected" });
     }
-    return fetch("/api/assets/" + encodeURIComponent(asset.id) + "/review", {
+    return fetch("/api/assets/" + encodeURIComponent(asset.id) + "/" + decision, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision: decision, notes: notes })
-    }).then(function (r) {
-      if (!r.ok) return r.text().then(function (t) { throw new Error(t || "HTTP " + r.status); });
-      return r.json();
-    });
+      body: JSON.stringify({ notes: notes })
+    }).then(function (r) { return r.ok ? r.json() : failure(r); });
   }
 
   function el(tag, cls, text) {
@@ -85,6 +99,12 @@
     $("status").textContent = "";
     renderList();
     renderDetail();
+    var asset = current();
+    fetchDetail(asset).then(function (fresh) {
+      if (state.sel !== id) return;
+      state.items = state.items.map(function (x) { return x.id === id ? fresh : x; });
+      renderDetail();
+    }).catch(function (e) { $("status").textContent = "Error: " + e.message; });
   }
 
   function renderDetail() {
