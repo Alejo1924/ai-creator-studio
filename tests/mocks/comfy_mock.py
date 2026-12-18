@@ -16,7 +16,7 @@ import threading
 import uuid
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, Self
 from urllib.parse import parse_qs, urlparse
 
 # Nodos que el mock rechaza: face swap con imágenes de terceros está prohibido.
@@ -60,7 +60,7 @@ class ComfyMock:
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
-    def __enter__(self) -> ComfyMock:
+    def __enter__(self) -> Self:
         mock = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -130,7 +130,7 @@ class ComfyMock:
         self._thread.start()
         return self
 
-    def __exit__(self, *exc: Any) -> None:
+    def __exit__(self, *exc: object) -> None:
         if self._server:
             self._server.shutdown()
             self._server.server_close()

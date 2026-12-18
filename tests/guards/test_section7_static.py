@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SKIP_DIRS = {".git", "tests", "node_modules", ".venv"}
 BYPASS = re.compile(
     r"(skip|disable|bypass|no)_?(compliance|watermark|review|gate)|compliance_(off|disabled)",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -39,9 +39,8 @@ def test_sin_banderas_para_saltar_la_seccion_7():
 def test_sin_archivos_de_entorno_versionados():
     prefijo = "." + "env"
     for p in ROOT.rglob("*"):
-        if p.is_file() and ".git" not in p.parts:
-            if p.name.startswith(prefijo):
-                assert p.name.endswith(".example"), f"archivo de entorno versionado: {p}"
+        if p.is_file() and ".git" not in p.parts and p.name.startswith(prefijo):
+            assert p.name.endswith(".example"), f"archivo de entorno versionado: {p}"
 
 
 def test_blocklist_existe_cuando_hay_compliance():

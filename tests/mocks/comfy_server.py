@@ -11,4 +11,4 @@ from tests.mocks.comfy_mock import (
     tiny_png,
 )
 
-__all__ = ["ComfyMock", "FORBIDDEN_NODE_MARKERS", "forbidden_nodes", "tiny_png"]
+__all__ = ["FORBIDDEN_NODE_MARKERS", "ComfyMock", "forbidden_nodes", "tiny_png"]
