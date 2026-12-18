@@ -1,0 +1,1 @@
+# core/media solo usa la biblioteca estándar; ffmpeg/ffprobe son binarios del sistema.
