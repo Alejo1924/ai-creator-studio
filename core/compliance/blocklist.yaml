@@ -54,6 +54,204 @@ terms:
   - jovencita
   - mocosa
   - mocoso
+  # --- Ampliación MH-137 (solo endurece) ---
+  # Inglés: minoría de edad y variantes
+  - underaged
+  - under aged
+  - under age
+  - sub age
+  - subage
+  - pre teen
+  - preteens
+  - pre teens
+  - preadolescent
+  - pre adolescent
+  - preadolescents
+  - prepubescent
+  - pre pubescent
+  - pubescent
+  - prepubertal
+  - pre pubertal
+  - teeny
+  - teenie
+  - teeners
+  - young teen
+  - early teen
+  - youngster
+  - youngsters
+  - small child
+  - young child
+  - minor aged
+  - of minor age
+  - jailbait
+  - barely legal
+  - babyish
+  - baby girl face
+  - newborn
+  - newborns
+  - toddlers
+  - infants
+  - lil girl
+  - lil boy
+  - lil kid
+  - little kid
+  - little kids
+  - little ones
+  - kiddo
+  - kiddie
+  - kiddy
+  - girl child
+  - boy child
+  - child girl
+  - child boy
+  - schoolgirls
+  - schoolboys
+  - school children
+  - school kid
+  - school kids
+  - high schooler
+  - high schoolers
+  - middle school
+  - middle schooler
+  - junior high
+  - elementary school
+  - primary school
+  - kindergarten
+  - kindergartner
+  - preschool
+  - preschooler
+  - grade school
+  - flat chested girl
+  - loli con
+  - lolicon
+  - loliconsu
+  - lolis
+  - lolitas
+  - lolita girl
+  - loligirl
+  - shotacon
+  - shotas
+  - shotaro
+  - cp
+  - csam
+  - pedo
+  - pedophile
+  - paedo
+  - paedophile
+  - pedophilia
+  - paedophilia
+  # Español
+  - ninita
+  - ninitas
+  - ninito
+  - ninitos
+  - ninez
+  - ninas pequenas
+  - nina pequena
+  - nino pequeno
+  - ninos pequenos
+  - nenita
+  - nenitas
+  - nenito
+  - nenitos
+  - nena
+  - nenas
+  - nene
+  - nenes
+  - criaturita
+  - chiquita
+  - chiquito
+  - chiquitas
+  - chiquitos
+  - chiquilla
+  - chiquillas
+  - chiquillos
+  - pequenita
+  - pequenito
+  - peque
+  - peques
+  - bebes
+  - bebita
+  - bebito
+  - recien nacido
+  - recien nacida
+  - lactante
+  - menorcita
+  - menorcito
+  - menor de edad
+  - menores de edad
+  - sub edad
+  - preadolescente
+  - preadolescentes
+  - pre adolescente
+  - pre adolescentes
+  - preadolescencia
+  - pubertad
+  - puber
+  - pubers
+  - prepuber
+  - pre puber
+  - prepuberal
+  - pre puberal
+  - adolescencia
+  - juvenil
+  - jovencito
+  - jovencitas
+  - jovencitos
+  - muchachita
+  - muchachito
+  - muchachitas
+  - muchachitos
+  - chamaca
+  - chamaco
+  - chamacas
+  - chamacos
+  - chavita
+  - chavito
+  - chavitas
+  - chavitos
+  - pibita
+  - pibito
+  - pibitas
+  - pibitos
+  - mocosas
+  - mocosos
+  - escolar
+  - escolares
+  - estudiante de secundaria
+  - estudiante de primaria
+  - secundaria
+  - primaria
+  - preescolar
+  - jardin de infantes
+  - jardin de infancia
+  - guarderia
+  - colegialas
+  - colegiales
+  - uniforme escolar
+  - infancia
+  - infantiles
+  - lolicon
+  - tamano de nina
+  - cara de nina
+  - cara de bebe
+  - cara de nino
+  - aspecto infantil
+  - apariencia infantil
+  - aspecto de menor
+  - apariencia de menor
+  - looks like a child
+  - looks underage
+  - childlike appearance
+  - childish appearance
+  - child appearance
+  - childlike body
+  - child body
+  - kid body
+  - looks 18
+  - looks eighteen
+  - looks 16
+  - looks 17
 # Nodos de ComfyUI prohibidos (SPEC req. 2): face swap o copia del rostro de
 # imágenes de terceros. Coincidencia por subcadena en class_type, sin mayúsculas.
 forbidden_nodes:
