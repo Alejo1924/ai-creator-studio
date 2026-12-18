@@ -1,0 +1,46 @@
+# Variables reales (solo se versiona el archivo de ejemplo)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Modelos y pesos (pesados y con licencias propias)
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.gguf
+*.onnx
+models/
+loras/
+
+# Salidas generadas
+output/
+outputs/
+generated/
+assets/
+dataset/
+*.mp4
+*.mov
+*.webm
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Editores y sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

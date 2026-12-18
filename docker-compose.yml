@@ -1,0 +1,2 @@
+# Pendiente: servicios (api, worker, scheduler, postgres, redis) según SPEC.md, sección 3.
+services: {}
