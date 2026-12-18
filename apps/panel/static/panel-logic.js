@@ -15,7 +15,8 @@
     if (asset && asset.content_rating !== "sfw" && asset.content_rating !== "adult") {
       out.push("Clasificación desconocida.");
     }
-    if (asset && asset.content_rating === "adult" && PUBLIC_TARGETS.indexOf(asset.target) !== -1) {
+    // `destination` aún NO está en el esquema Asset (propuesto a arquitectura/backend); si falta, decide el servidor (409).
+    if (asset && asset.content_rating === "adult" && PUBLIC_TARGETS.indexOf(asset.destination) !== -1) {
       out.push("Un asset adult no puede ir a perfil público, Instagram o TikTok.");
     }
     if (!adultConfirmed) out.push("Falta confirmar que el personaje se ve claramente adulto.");

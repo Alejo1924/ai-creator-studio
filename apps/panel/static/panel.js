@@ -3,23 +3,10 @@
      GET  /api/assets/{id}                  -> Asset con preview_url prefirmada (<=300 s)
      POST /api/assets/{id}/approve|reject   {notes} -> Asset (409 watermark_missing, destination_not_sfw,
                                             already_reviewed; reject sin notas -> 422 notes_required)
-   USE_MOCK solo cambia el origen de datos. Las URLs de vista previa deben ser URLs firmadas de corta vida (bucket R2 privado, SPEC §7.8). */
+   Este archivo solo habla con la API real: los datos de ejemplo viven en apps/panel/dev/ (fuera de lo servido). */
 (function () {
   "use strict";
   var L = window.PanelLogic;
-  var USE_MOCK = true; // pasa a false al integrar MH-123; no afecta a ninguna regla de aprobación.
-
-  var MOCK = [
-    { id: "a-001", kind: "image", preview_url: "", width: 1024, height: 1536, watermark_applied: true,
-      content_rating: "sfw", target: "instagram", prompt: "retrato de estudio, luz suave, fondo neutro",
-      seed: 421337, model: "flux-dev", lora: "persona-v1", backend: "local-gpu", review_status: "pending" },
-    { id: "a-002", kind: "video", preview_url: "", width: 720, height: 1280, duration_s: 4, watermark_applied: false,
-      content_rating: "sfw", target: null, prompt: "paseo por un parque, plano medio",
-      seed: 99, model: "wan-i2v", lora: "persona-v1", backend: "local-gpu", review_status: "pending" },
-    { id: "a-003", kind: "image", preview_url: "", width: 1024, height: 1024, watermark_applied: true,
-      content_rating: "adult", target: "fanvue_profile", prompt: "texto neutro de ejemplo",
-      seed: 7, model: "flux-dev", lora: "persona-v1", backend: "local-gpu", review_status: "pending" }
-  ];
 
   var $ = function (id) { return document.getElementById(id); };
   var state = { items: [], sel: null };
@@ -34,7 +21,6 @@
   }
 
   function load() {
-    if (USE_MOCK) return Promise.resolve(JSON.parse(JSON.stringify(MOCK)));
     return fetch("/api/assets?review_status=pending").then(function (r) {
       return r.ok ? r.json() : failure(r);
     }).then(function (page) { return page.items; }); // TODO: paginar con next_cursor
@@ -42,7 +28,6 @@
 
   // preview_url es prefirmada y de corta vida: no se cachea, se pide al seleccionar.
   function fetchDetail(asset) {
-    if (USE_MOCK) return Promise.resolve(asset);
     return fetch("/api/assets/" + encodeURIComponent(asset.id)).then(function (r) {
       return r.ok ? r.json() : failure(r);
     });
@@ -50,9 +35,6 @@
 
   // El revisor lo pone el servidor desde la sesión; nunca se envía en el body.
   function send(asset, decision, notes) {
-    if (USE_MOCK) {
-      return Promise.resolve({ id: asset.id, review_status: decision === "approve" ? "approved" : "rejected" });
-    }
     return fetch("/api/assets/" + encodeURIComponent(asset.id) + "/" + decision, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -121,11 +103,11 @@
       m.src = a.preview_url;
       p.appendChild(m);
     } else {
-      p.appendChild(el("span", "muted", "Sin vista previa (mock)"));
+      p.appendChild(el("span", "muted", "Sin vista previa"));
     }
     var dl = $("meta");
     dl.textContent = "";
-    [["Asset", a.id], ["Tipo", a.kind], ["Clasificación", a.content_rating], ["Destino", a.target || "—"],
+    [["Asset", a.id], ["Tipo", a.kind], ["Clasificación", a.content_rating],
      ["Marca de agua", a.watermark_applied === true ? "sí" : "NO"], ["Prompt", a.prompt], ["Seed", a.seed],
      ["Modelo", a.model], ["LoRA", a.lora], ["Backend", a.backend]].forEach(function (kv) {
       dl.appendChild(el("dt", null, kv[0]));
@@ -170,7 +152,6 @@
   $("adult-check").addEventListener("change", refresh);
   $("approve").addEventListener("click", function () { decide("approve"); });
   $("reject").addEventListener("click", function () { decide("reject"); });
-  $("source-note").hidden = !USE_MOCK;
 
   load().then(function (items) { state.items = items; renderList(); })
     .catch(function (e) { $("status").textContent = "No se pudo cargar: " + e.message; });

@@ -32,5 +32,12 @@ def test_aprobar_empieza_deshabilitado_y_no_hay_bypass():
     assert not re.search(r"skip|bypass|force", logic + js, re.I)
 
 
+def test_panel_servido_sin_mock():
+    for name in ("panel.js", "panel-logic.js", "index.html"):
+        text = read(name)
+        assert "USE_MOCK" not in text and "MOCK" not in text, name
+    assert "/approve" in read("panel.js") or '"/" + decision' in read("panel.js")
+
+
 def test_js_no_inyecta_html():
     assert "innerHTML" not in read("panel.js")
