@@ -62,7 +62,7 @@ services:
 
   api:
     <<: *app
-    command: ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "--factory", "apps.api.main:create_app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "127.0.0.1:8000:8000"   # detrás de un proxy inverso con TLS; no exponer directo
 
@@ -70,18 +70,23 @@ services:
     <<: *app
     command: ["python", "-m", "apps.worker.main"]
 
+  # Aún no existe apps.scheduler.main: desactivado hasta entonces (docker compose --profile scheduler).
   scheduler:
     <<: *app
+    profiles: ["scheduler"]
     command: ["python", "-m", "apps.scheduler.main"]
 
   # Panel de aprobación (revisión humana obligatoria, sección 7.4).
-  # Misma imagen que la API; el módulo ASGI exacto lo confirman studio-backend/studio-frontend.
+  # Aún no existe apps.api.panel (lo aporta frontend): desactivado hasta entonces
+  # (docker compose --profile panel). El módulo exacto lo confirma studio-frontend.
   panel:
     <<: *app
+    profiles: ["panel"]
     command: ["uvicorn", "apps.api.panel:app", "--host", "0.0.0.0", "--port", "8080"]
     ports:
       - "127.0.0.1:8080:8080"
 
+# Migraciones: db/migrations/*.sql NO las aplica la app ni compose; las aplica el dueño con psql.
 volumes:
   pgdata:
   redisdata:
