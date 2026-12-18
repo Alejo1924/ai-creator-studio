@@ -17,23 +17,23 @@ from apps.common.jobqueue import JobQueue
 Conn = psycopg.Connection[dict[str, Any]]
 
 
-def select_backend(conn: Conn, content_rating: str) -> dict[str, Any] | None:
-    if content_rating == "adult":
-        sql = "SELECT * FROM backends WHERE active AND adult_allowed ORDER BY name LIMIT 1"
-    else:
-        sql = "SELECT * FROM backends WHERE active ORDER BY adult_allowed, name LIMIT 1"
-    return conn.execute(sql).fetchone()  # type: ignore[arg-type]
-
-
-def gate_check(gate: GateFn, job: dict[str, Any], persona: dict[str, Any]) -> tuple[bool, str | None]:
+def gate_check(
+    conn: Conn, gate: GateFn, job: dict[str, Any], persona: dict[str, Any]
+) -> tuple[bool, str | None, dict[str, Any] | None]:
+    """Evalúa el Gate (que también elige backend). Devuelve (allowed, motivo, backend)."""
+    backends = conn.execute("SELECT * FROM backends ORDER BY name").fetchall()
     res = gate(
         prompt=job["prompt"],
         negative_prompt=job.get("negative_prompt", ""),
         content_rating=job["content_rating"],
         intended_use=job.get("intended_use", "internal"),
         apparent_age_min=persona["apparent_age_min"],
+        backends=backends,
     )
-    return res.allowed, res.reason
+    backend = next((b for b in backends if str(b["id"]) == res.backend_id), None)
+    if res.allowed and backend is None:
+        return False, "el Gate no eligió un backend válido", None
+    return res.allowed, "; ".join(res.reasons) or None, backend
 
 
 def create_job(
@@ -43,12 +43,7 @@ def create_job(
     if persona is None:
         raise LookupError("persona no existe")
 
-    allowed, reason = gate_check(gate, data, persona)
-    backend = None
-    if allowed:
-        backend = select_backend(conn, data["content_rating"])
-        if backend is None:
-            allowed, reason = False, "sin backend activo autorizado para esta clasificación"
+    allowed, reason, backend = gate_check(conn, gate, data, persona)
 
     status = "queued" if allowed else "blocked"
     row = conn.execute(
@@ -67,7 +62,7 @@ def create_job(
     ).fetchone()
     assert row is not None
     audit(
-        conn, "job", row["id"], "job_queued" if allowed else "job_blocked", actor,
+        conn, "job", row["id"], "job.created" if allowed else "job.blocked", actor,
         {"reason": reason, "backend": backend["name"] if backend else None,
          "content_rating": data["content_rating"], "seed": data["seed"],
          "workflow_name": data["workflow_name"]},

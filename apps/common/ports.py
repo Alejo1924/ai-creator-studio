@@ -32,12 +32,15 @@ class Watermarker(Protocol):
 
 
 class Storage(Protocol):
-    def put(self, key: str, data: bytes) -> None: ...
+    """Contrato docs/contracts/03: bucket privado, solo URLs prefirmadas <=300 s."""
+
+    def put(self, key: str, data: bytes, content_type: str) -> None: ...
 
     def move(self, src_key: str, dst_key: str) -> None: ...
 
-    def presign(self, key: str, expires_s: int = 300) -> str | None:
-        """URL prefirmada de lectura (<=300 s) o None si el objeto no es accesible."""
+    def presigned_get(self, key: str, expires_s: int = 300) -> str: ...
+
+    def exists(self, key: str) -> bool: ...
 
 
 # ----------------------------- mocks ---------------------------------------
@@ -82,11 +85,14 @@ class InMemoryStorage:
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
 
-    def put(self, key: str, data: bytes) -> None:
+    def put(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
         self.objects[key] = data
 
     def move(self, src_key: str, dst_key: str) -> None:
         self.objects[dst_key] = self.objects.pop(src_key)
 
-    def presign(self, key: str, expires_s: int = 300) -> str | None:
-        return f"memory://{key}?expires={min(expires_s, 300)}" if key in self.objects else None
+    def presigned_get(self, key: str, expires_s: int = 300) -> str:
+        return f"memory://{key}?expires={min(expires_s, 300)}"
+
+    def exists(self, key: str) -> bool:
+        return key in self.objects

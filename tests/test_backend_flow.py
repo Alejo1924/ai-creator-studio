@@ -31,7 +31,8 @@ def test_blocked_prompt_is_blocked_and_not_enqueued(client: TestClient, queue: J
 
 
 def test_gate_unavailable_fails_closed():
-    assert _fail_closed(prompt="x").allowed is False
+    out = _fail_closed(prompt="x")
+    assert out.allowed is False and out.backend_id is None
 
 
 def test_adult_without_authorized_backend_is_blocked(client: TestClient, queue: JobQueue, persona_id: str):
@@ -52,7 +53,7 @@ def test_adult_routes_only_to_adult_backend(client: TestClient, queue: JobQueue,
 def test_runpod_adult_rejected_by_api_and_db(client: TestClient, db_url: str):
     r = client.post("/api/backends", json={"name": "r", "type": "runpod_serverless", "endpoint": "e",
                                        "adult_allowed": True})
-    assert r.status_code == 422
+    assert r.status_code == 422 and r.json()["error"]["code"] == "compliance"
     with psycopg.connect(db_url) as c, pytest.raises(psycopg.errors.CheckViolation):
         c.execute("INSERT INTO backends (name,type,endpoint,adult_allowed)"
                   " VALUES ('r2','runpod_pod','e',true)")
@@ -132,8 +133,8 @@ def test_end_to_end_approve_moves_prefix_and_audits(
     jid, out = run_one(conn, queue, storage=storage)
     assert out == "done"
     (asset,) = client.get("/api/assets").json()["items"]
-    assert asset["r2_key"].startswith("pending/") and asset["review_status"] == "pending"
-    storage.put(asset["r2_key"], b"x")
+    assert asset["r2_key"].startswith(f"pending/{jid}/") and asset["review_status"] == "pending"
+    assert client.get(f"/api/jobs/{jid}").json()["assets"][0]["id"] == asset["id"]
 
     assert asset["preview_url"] and asset["backend"] == "pod" and asset["seed"] == 42
     r = client.post(f"/api/assets/{asset['id']}/approve", json={"notes": "ok"})
@@ -142,7 +143,7 @@ def test_end_to_end_approve_moves_prefix_and_audits(
     assert client.post(f"/api/assets/{asset['id']}/approve", json={}).json()["error"]["code"] == "already_reviewed"
     assert r.json()["r2_key"] in storage.objects and asset["r2_key"] not in storage.objects
 
-    rows = conn.execute("SELECT * FROM audit_log WHERE action='asset_approved'").fetchall()
+    rows = conn.execute("SELECT * FROM audit_log WHERE action='asset.approved'").fetchall()
     p = rows[0]["payload_json"]
     assert rows[0]["actor"] == "ana"
     assert (p["prompt"], p["seed"], p["model"], p["lora"], p["reviewer"]) == (
@@ -178,10 +179,10 @@ def test_ffmpeg_fallback_sets_watermark(client: TestClient, conn, queue: JobQueu
     assert asset["watermark_applied"] is True
 
 
-def test_reviewed_asset_is_final(client: TestClient, conn, queue: JobQueue, persona_id: str):  # type: ignore[no-untyped-def]
+def test_reviewed_asset_is_final(client: TestClient, conn, queue: JobQueue, storage: InMemoryStorage, persona_id: str):  # type: ignore[no-untyped-def]
     add_backend(client)
     client.post("/api/jobs", json=job_body(persona_id))
-    run_one(conn, queue)
+    run_one(conn, queue, storage=storage)
     (asset,) = client.get("/api/assets").json()["items"]
     r = client.post(f"/api/assets/{asset['id']}/reject", json={})
     assert r.status_code == 422 and r.json()["error"]["code"] == "notes_required"

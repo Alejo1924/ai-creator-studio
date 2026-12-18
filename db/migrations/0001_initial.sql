@@ -173,7 +173,7 @@ BEGIN
     INSERT INTO audit_log (entity, entity_id, action, actor, payload_json)
     VALUES (
         'asset', NEW.id::text,
-        CASE WHEN TG_OP = 'INSERT' THEN 'asset_created' ELSE 'asset_' || NEW.review_status END,
+        CASE WHEN TG_OP = 'INSERT' THEN 'asset.created' ELSE 'asset.' || NEW.review_status END,
         CASE WHEN TG_OP = 'INSERT' THEN 'worker' ELSE NEW.reviewer END,
         jsonb_build_object(
             'job_id', j.id, 'prompt', j.prompt, 'negative_prompt', j.negative_prompt,

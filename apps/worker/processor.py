@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import psycopg
@@ -17,7 +18,7 @@ Conn = psycopg.Connection[dict[str, Any]]
 
 def _block(conn: Conn, job_id: str, reason: str) -> str:
     conn.execute("UPDATE jobs SET status='blocked', error=%s WHERE id=%s", (reason, job_id))
-    audit(conn, "job", job_id, "job_blocked", "worker", {"reason": reason})
+    audit(conn, "job", job_id, "job.blocked", "worker", {"reason": reason})
     conn.commit()
     return "blocked"
 
@@ -43,7 +44,7 @@ def process_job(
     assert persona is not None
 
     # Defensa en profundidad: se vuelve a validar justo antes de gastar GPU.
-    allowed, reason = gate_check(gate, job, persona)
+    allowed, reason, _ = gate_check(conn, gate, job, persona)
     if not allowed:
         return _block(conn, job_id, reason or "bloqueado por el Compliance Gate")
     if backend is None or not backend["active"]:
@@ -52,7 +53,7 @@ def process_job(
         return _block(conn, job_id, "job adult en backend sin adult_allowed")
 
     conn.execute("UPDATE jobs SET status='running', error=NULL WHERE id=%s", (job_id,))
-    audit(conn, "job", job_id, "job_running", "worker", {"backend": backend["name"]})
+    audit(conn, "job", job_id, "job.dispatched", "worker", {"backend": backend["name"]})
     conn.commit()
 
     try:
@@ -70,19 +71,20 @@ def process_job(
         )
         if not outputs:
             raise RuntimeError("ComfyUI no devolvió resultados")
-        staged: list[tuple[str, Any]] = []
+        staged: list[tuple[uuid.UUID, str, Any]] = []
         for i, out in enumerate(outputs):
             if not out.watermark_applied:  # respaldo ffmpeg (sec. 7.3)
                 out = watermarker.apply(out)
             ext = "mp4" if out.kind == "video" else "png"
-            key = f"pending/{job_id}/{i}.{ext}"
-            storage.put(key, out.data)
-            staged.append((key, out))
-        for key, out in staged:
+            asset_id = uuid.uuid4()
+            key = f"pending/{job_id}/{asset_id}.{ext}"
+            storage.put(key, out.data, "video/mp4" if ext == "mp4" else "image/png")
+            staged.append((asset_id, key, out))
+        for asset_id, key, out in staged:
             conn.execute(
-                "INSERT INTO assets (job_id, r2_key, kind, width, height, duration_s,"
-                " watermark_applied) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                (job_id, key, out.kind, out.width, out.height, out.duration_s,
+                "INSERT INTO assets (id, job_id, r2_key, kind, width, height, duration_s,"
+                " watermark_applied) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (asset_id, job_id, key, out.kind, out.width, out.height, out.duration_s,
                  out.watermark_applied),
             )
         conn.execute("UPDATE jobs SET status='done', error=NULL WHERE id=%s", (job_id,))

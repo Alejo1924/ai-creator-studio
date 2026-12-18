@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -10,18 +11,23 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from apps.api.main import create_app
-from apps.common.gate import GateResult
+from apps.common.gate import GateOutcome
 from apps.common.jobqueue import JobQueue
 from apps.common.ports import InMemoryStorage
 
 MIGRATIONS = sorted((Path(__file__).parent.parent / "db" / "migrations").glob("*.sql"))
 
 
-def stub_gate(**kw: object) -> GateResult:
-    """Doble de prueba del Compliance Gate real (MH-119): bloquea un término de prueba."""
+def stub_gate(**kw: Any) -> GateOutcome:
+    """Doble de prueba del Compliance Gate real (MH-119): bloquea un término de prueba
+    y enruta como core.compliance.routing (adult -> solo adult_allowed activo)."""
     if "blocked-term" in str(kw["prompt"]).lower():
-        return GateResult(False, "término bloqueado")
-    return GateResult(True)
+        return GateOutcome(False, None, ("término bloqueado",))
+    adult = kw["content_rating"] != "sfw"
+    for b in kw["backends"]:
+        if b["active"] and (b["adult_allowed"] or not adult):
+            return GateOutcome(True, str(b["id"]))
+    return GateOutcome(False, None, ("sin backend activo apto para la clasificación",))
 
 
 @pytest.fixture()

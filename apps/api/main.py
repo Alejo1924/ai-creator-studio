@@ -18,7 +18,7 @@ import redis
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, model_validator
 
 from apps.common import db
 from apps.common.gate import GateFn, load_gate
@@ -57,19 +57,12 @@ class BackendIn(BaseModel):
     adult_allowed: bool = False
     active: bool = True
 
-    @field_validator("adult_allowed")
-    @classmethod
-    def _no_adult_runpod(cls, v: bool, info: Any) -> bool:
-        if v and str(info.data.get("type", "")).startswith("runpod"):
-            raise ValueError("los backends de RunPod se registran siempre con adult_allowed=false")
-        return v
-
 
 class JobIn(BaseModel):
     persona_id: str
     type: Literal["image", "video", "sequence"] = "image"
     content_rating: Rating = "sfw"
-    intended_use: Use = "internal"
+    intended_use: Use = Field(default="internal", validation_alias=AliasChoices("intended_use", "destination"))
     prompt: str = Field(min_length=1)
     negative_prompt: str = ""
     seed: int
@@ -154,7 +147,8 @@ def create_app(
 
     def asset_out(row: dict[str, Any]) -> dict[str, Any]:
         out = {k: v for k, v in row.items() if k != "intended_use"}
-        out["preview_url"] = store.presign(row["r2_key"], 300)
+        key = row["r2_key"]
+        out["preview_url"] = store.presigned_get(key, 300) if store.exists(key) else None
         return out
 
     open_router = APIRouter(prefix="/api")
@@ -176,6 +170,8 @@ def create_app(
 
     @router.post("/backends", status_code=201)
     def add_backend(body: BackendIn, conn: Any = Conn, who: str = User) -> dict[str, Any]:
+        if body.adult_allowed and ("runpod" in body.type or "runpod" in body.name.casefold()):
+            raise ApiError(422, "compliance", "RunPod se registra siempre con adult_allowed=false")
         try:
             row = conn.execute(
                 "INSERT INTO backends (name, type, endpoint, adult_allowed, active)"
@@ -209,7 +205,9 @@ def create_app(
             row = None
         if row is None:
             raise ApiError(404, "not_found")
-        return row  # type: ignore[no-any-return]
+        assets = conn.execute(ASSET_SELECT + " WHERE a.job_id=%s ORDER BY a.created_at, a.id",
+                              (job_id,)).fetchall()
+        return {**row, "assets": [asset_out(a) for a in assets]}
 
     @router.get("/jobs")
     def list_jobs(
