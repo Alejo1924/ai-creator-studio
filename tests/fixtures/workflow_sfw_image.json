@@ -1,0 +1,8 @@
+{
+  "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "flux-dev.safetensors"}},
+  "2": {"class_type": "LoraLoader", "inputs": {"lora_name": "personaje_propio.safetensors", "model": ["1", 0], "clip": ["1", 1]}},
+  "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "adult woman, 30 years old, reading in a sunny cafe", "clip": ["2", 1]}},
+  "4": {"class_type": "KSampler", "inputs": {"seed": 12345, "steps": 20}},
+  "8": {"class_type": "AIWatermark", "inputs": {"text": "AI generated"}},
+  "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "pending"}}
+}
