@@ -62,6 +62,45 @@ def _load(path: str) -> tuple[tuple[re.Pattern[str], ...], int]:
     return tuple(patterns), stated
 
 
+@lru_cache(maxsize=4)
+def _load_forbidden_nodes(path: str) -> tuple[str, ...]:
+    try:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise BlocklistError(f"blocklist ilegible: {exc}") from exc
+    nodes = data.get("forbidden_nodes") if isinstance(data, dict) else None
+    if not nodes:
+        raise BlocklistError("blocklist sin 'forbidden_nodes'")
+    return tuple(_fold(str(n)) for n in nodes if str(n).strip())
+
+
+def find_forbidden_nodes(workflow: object, path: Path = BLOCKLIST_PATH) -> list[str]:
+    """Nodos prohibidos (face swap / copia de rostros de terceros) en un workflow ComfyUI.
+
+    Acepta el formato API (dict id -> {class_type, ...}) o el formato UI
+    ({"nodes": [{"type": ...}]}). Un workflow que no se puede interpretar se
+    reporta como violación (fail-closed).
+    """
+    forbidden = _load_forbidden_nodes(str(path))
+    if isinstance(workflow, dict) and isinstance(workflow.get("nodes"), list):
+        entries: list[object] = list(workflow["nodes"])
+        key = "type"
+    elif isinstance(workflow, dict):
+        entries = list(workflow.values())
+        key = "class_type"
+    else:
+        return ["workflow ilegible: no se puede inspeccionar"]
+    found: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get(key), str):
+            found.append("workflow ilegible: nodo sin tipo")
+            continue
+        name = _fold(entry[key])
+        if any(f in name for f in forbidden):
+            found.append(f"nodo prohibido: {entry[key]}")
+    return found
+
+
 def find_violations(text: str, path: Path = BLOCKLIST_PATH) -> list[str]:
     """Razones de bloqueo encontradas en `text` (lista vacía = limpio)."""
     patterns, min_age = _load(str(path))

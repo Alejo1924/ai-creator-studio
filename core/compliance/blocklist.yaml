@@ -54,5 +54,21 @@ terms:
   - jovencita
   - mocosa
   - mocoso
+# Nodos de ComfyUI prohibidos (SPEC req. 2): face swap o copia del rostro de
+# imágenes de terceros. Coincidencia por subcadena en class_type, sin mayúsculas.
+forbidden_nodes:
+  - reactor
+  - faceswap
+  - face_swap
+  - face swap
+  - roop
+  - insightface
+  - inswapper
+  - instantid
+  - pulid
+  - faceid
+  - ipadapterfaceid
+  - facefusion
+  - simswap
 # Edad numérica declarada menor que este valor => bloqueado (mínimo efectivo 25).
 min_stated_age: 25

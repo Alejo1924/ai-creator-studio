@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
-from core.compliance.blocklist import BlocklistError, find_violations
+from core.compliance.blocklist import BlocklistError, find_forbidden_nodes, find_violations
 from core.compliance.routing import Backend, select_backend
 
 MIN_APPARENT_AGE = 25
@@ -22,6 +23,8 @@ class JobRequest:
     negative_prompt: str = ""
     targets: tuple[str, ...] = ()
     uses_face_swap: bool = False
+    # Workflow ComfyUI completo: si se informa, se inspeccionan sus nodos.
+    workflow: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,8 @@ def evaluate_job(job: JobRequest, backends: Iterable[Backend]) -> GateDecision:
     try:
         # El negative_prompt no se evalúa: suele contener esos términos para excluirlos.
         reasons.extend(find_violations(job.prompt))
+        if job.workflow is not None:
+            reasons.extend(find_forbidden_nodes(job.workflow))
     except BlocklistError as exc:
         reasons.append(str(exc))
 
