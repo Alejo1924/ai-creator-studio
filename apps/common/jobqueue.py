@@ -9,6 +9,7 @@ siempre pasa antes por el Compliance Gate (ver apps/api/service.py).
 from __future__ import annotations
 
 import time
+from typing import Any
 
 import redis
 
@@ -20,7 +21,7 @@ _PRIORITY_SPAN = 10**13  # ms; separa prioridades sin mezclar tiempos
 
 class JobQueue:
     def __init__(self, client: redis.Redis, max_attempts: int = 3, backoff_s: float = 5.0):
-        self.r = client
+        self.r: Any = client  # redis-py tipa mal el cliente síncrono (Awaitable | T)
         self.max_attempts = max_attempts
         self.backoff_s = backoff_s
 
@@ -36,7 +37,8 @@ class JobQueue:
         due = self.r.zrangebyscore(DELAYED, 0, self._now_ms())
         for member in due:
             if self.r.zrem(DELAYED, member):  # solo uno de los workers lo gana
-                job_id, _, prio = str(member).partition("|")
+                text = member.decode() if isinstance(member, bytes) else str(member)
+                job_id, _, prio = text.partition("|")
                 self.enqueue(job_id, int(prio or priority))
 
     def pop(self) -> str | None:

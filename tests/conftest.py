@@ -23,11 +23,24 @@ def stub_gate(**kw: Any) -> GateOutcome:
     y enruta como core.compliance.routing (adult -> solo adult_allowed activo)."""
     if "blocked-term" in str(kw["prompt"]).lower():
         return GateOutcome(False, None, ("término bloqueado",))
+    wf = kw.get("workflow") or {}
+    if any("faceswap" in str(n.get("class_type", "")).lower() for n in wf.values()):
+        return GateOutcome(False, None, ("nodo de face swap prohibido",))
     adult = kw["content_rating"] != "sfw"
     for b in kw["backends"]:
         if b["active"] and (b["adult_allowed"] or not adult):
             return GateOutcome(True, str(b["id"]))
     return GateOutcome(False, None, ("sin backend activo apto para la clasificación",))
+
+
+@pytest.fixture(autouse=True)
+def workflows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    d = tmp_path / "workflows"
+    d.mkdir()
+    (d / "txt2img_flux.json").write_text('{"1": {"class_type": "KSampler"}}')
+    (d / "bad_flow.json").write_text('{"1": {"class_type": "ReActorFaceSwap"}}')
+    monkeypatch.setattr("apps.common.service.WORKFLOWS_DIR", d)
+    return d
 
 
 @pytest.fixture()

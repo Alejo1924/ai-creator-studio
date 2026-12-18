@@ -8,17 +8,22 @@ No existe bandera, variable de entorno ni modo para saltar el Gate.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from typing import Any, NamedTuple
 
+log = logging.getLogger("gate")
+
 # intended_use (BD/API) -> targets del Gate
 _TARGETS = {
-    "profile_photo": "fanvue_profile_photo",
-    "banner": "fanvue_banner",
+    "fanvue_profile": "fanvue_profile_photo",
+    "fanvue_banner": "fanvue_banner",
     "fanvue_intro": "fanvue_intro",
     "instagram": "instagram",
     "tiktok": "tiktok",
 }
+# Únicos valores aceptados; cualquier otro destino se bloquea (nunca targets=()).
+VALID_USES = frozenset({"internal", *_TARGETS})
 
 
 class GateOutcome(NamedTuple):
@@ -53,13 +58,15 @@ def load_gate() -> GateFn:
         backends: list[Mapping[str, Any]],
         workflow: Mapping[str, Any] | None = None,
     ) -> GateOutcome:
+        if intended_use not in VALID_USES:
+            return GateOutcome(False, None, (f"destino desconocido: {intended_use!r}",))
         known = []
         for b in backends:
             try:
                 known.append(Backend(id=str(b["id"]), name=b["name"], type=b["type"],
                                      adult_allowed=b["adult_allowed"], active=b["active"]))
             except ValueError:  # backend incoherente (p. ej. RunPod adult): se excluye
-                continue
+                log.warning("backend %s incoherente: excluido del enrutamiento", b.get("name"))
         targets = (_TARGETS[intended_use],) if intended_use in _TARGETS else ()
         decision = evaluate_job(
             JobRequest(

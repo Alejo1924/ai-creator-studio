@@ -30,6 +30,96 @@ def test_blocked_prompt_is_blocked_and_not_enqueued(client: TestClient, queue: J
     assert queue.size() == 0
 
 
+def test_faceswap_workflow_blocked_before_gpu(client: TestClient, queue: JobQueue, persona_id: str):
+    add_backend(client)
+    r = client.post("/api/jobs", json=job_body(persona_id, workflow_name="bad_flow"))
+    assert r.json()["status"] == "blocked" and queue.size() == 0
+
+
+def test_missing_workflow_blocks(client: TestClient, queue: JobQueue, persona_id: str):
+    add_backend(client)
+    r = client.post("/api/jobs", json=job_body(persona_id, workflow_name="../etc/passwd"))
+    assert r.json()["status"] == "blocked" and queue.size() == 0
+
+
+def test_worker_reevaluates_gate_and_never_calls_comfy(client, conn, queue, persona_id):  # type: ignore[no-untyped-def]
+    add_backend(client)
+    jid = client.post("/api/jobs", json=job_body(persona_id)).json()["id"]
+    # El workflow se contamina después de encolar: el worker debe re-evaluar y bloquear.
+    from apps.common import service
+    (service.WORKFLOWS_DIR / "txt2img_flux.json").write_text('{"1": {"class_type": "ReActorFaceSwap"}}')
+    comfy = MockComfyClient()
+    _, out = run_one(conn, queue, comfy)
+    assert out == "blocked" and comfy.calls == []
+    assert client.get(f"/api/jobs/{jid}").json()["status"] == "blocked"
+
+
+@pytest.mark.parametrize("dest", ["fanvue_profile", "fanvue_banner", "fanvue_intro", "instagram", "tiktok"])
+def test_public_destinations_reject_adult(client: TestClient, dest: str, persona_id: str):
+    r = client.post("/api/jobs", json=job_body(persona_id, content_rating="adult", destination=dest))
+    assert r.status_code == 422
+
+
+def test_unknown_destination_rejected(client: TestClient, persona_id: str):
+    r = client.post("/api/jobs", json=job_body(persona_id, destination="fanvue_profile_x"))
+    assert r.status_code == 422
+
+
+def test_adapter_maps_every_public_destination_and_blocks_unknown(monkeypatch):  # type: ignore[no-untyped-def]
+    import sys
+    import types
+    from dataclasses import dataclass
+
+    from apps.common.gate import _TARGETS, load_gate
+
+    seen: list[tuple[str, ...]] = []
+
+    @dataclass
+    class JobRequest:
+        content_rating: str
+        prompt: str
+        apparent_age_min: int
+        negative_prompt: str = ""
+        targets: tuple[str, ...] = ()
+        workflow: object = None
+
+    @dataclass
+    class Decision:
+        status: str = "blocked"
+        backend_id: str | None = None
+        reasons: tuple[str, ...] = ()
+
+    def evaluate_job(job, backends):  # type: ignore[no-untyped-def]
+        seen.append(job.targets)
+        return Decision()
+
+    gate_mod = types.ModuleType("core.compliance.gate")
+    gate_mod.JobRequest, gate_mod.evaluate_job = JobRequest, evaluate_job  # type: ignore[attr-defined]
+    routing = types.ModuleType("core.compliance.routing")
+    routing.Backend = object  # type: ignore[attr-defined]
+    for name, mod in (("core", types.ModuleType("core")), ("core.compliance", types.ModuleType("core.compliance")),
+                      ("core.compliance.gate", gate_mod), ("core.compliance.routing", routing)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    gate = load_gate()
+    base = {"prompt": "p", "negative_prompt": "", "content_rating": "adult",
+            "apparent_age_min": 25, "backends": []}
+    for use in _TARGETS:
+        gate(intended_use=use, **base)
+    assert [t[0] for t in seen] == list(_TARGETS.values())  # nunca targets vacíos
+    seen.clear()
+    assert gate(intended_use="algo_raro", **base).allowed is False
+    assert seen == []  # ni siquiera llega al Gate: bloqueado por destino desconocido
+
+
+def test_spoofed_watermark_flag_is_verified(client: TestClient, conn, queue: JobQueue, persona_id: str):  # type: ignore[no-untyped-def]
+    add_backend(client)
+    client.post("/api/jobs", json=job_body(persona_id))
+    # ComfyUI dice watermark_applied=True sin marca real: el worker la verifica y la aplica.
+    run_one(conn, queue, MockComfyClient(workflow_watermarks=False, spoof_flag=True))
+    (asset,) = client.get("/api/assets").json()["items"]
+    assert asset["watermark_applied"] is True
+
+
 def test_gate_unavailable_fails_closed():
     out = _fail_closed(prompt="x")
     assert out.allowed is False and out.backend_id is None
@@ -160,6 +250,9 @@ def test_asset_without_watermark_cannot_be_approved(
     class NoOpWM:
         def apply(self, output):  # type: ignore[no-untyped-def]
             return output  # no aplica marca
+
+        def has_watermark(self, output):  # type: ignore[no-untyped-def]
+            return False
     run_one(conn, queue, MockComfyClient(workflow_watermarks=False), NoOpWM())  # type: ignore[arg-type]
     (asset,) = client.get("/api/assets").json()["items"]
     assert asset["watermark_applied"] is False

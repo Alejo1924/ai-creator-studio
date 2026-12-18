@@ -5,15 +5,11 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-import psycopg
-
 from apps.common.db import audit
 from apps.common.gate import GateFn
 from apps.common.jobqueue import JobQueue
 from apps.common.ports import ComfyClient, Storage, Watermarker
-from apps.common.service import gate_check
-
-Conn = psycopg.Connection[dict[str, Any]]
+from apps.common.service import Conn, gate_check
 
 
 def _block(conn: Conn, job_id: str, reason: str) -> str:
@@ -73,8 +69,11 @@ def process_job(
             raise RuntimeError("ComfyUI no devolvió resultados")
         staged: list[tuple[uuid.UUID, str, Any]] = []
         for i, out in enumerate(outputs):
-            if not out.watermark_applied:  # respaldo ffmpeg (sec. 7.3)
+            # Sec. 7.3: no se confía en el flag del workflow; se verifica la marca real y,
+            # si falta, se aplica el respaldo ffmpeg. El flag final es lo verificado.
+            if not (out.watermark_applied and watermarker.has_watermark(out)):
                 out = watermarker.apply(out)
+            out.watermark_applied = bool(watermarker.has_watermark(out))
             ext = "mp4" if out.kind == "video" else "png"
             asset_id = uuid.uuid4()
             key = f"pending/{job_id}/{asset_id}.{ext}"

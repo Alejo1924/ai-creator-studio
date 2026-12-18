@@ -29,7 +29,7 @@ from apps.common.service import create_job
 log = logging.getLogger("api")
 
 Rating = Literal["sfw", "adult"]
-Use = Literal["internal", "profile_photo", "banner", "fanvue_intro", "instagram", "tiktok"]
+Use = Literal["internal", "fanvue_profile", "fanvue_banner", "fanvue_intro", "instagram", "tiktok"]
 AuthFn = Callable[[Request], str]
 
 
@@ -216,7 +216,8 @@ def create_app(
         cursor: str | None = None,
         conn: Any = Conn,
     ) -> dict[str, Any]:
-        sql, args = "SELECT * FROM jobs WHERE true", []
+        sql = "SELECT * FROM jobs WHERE true"
+        args: list[Any] = []
         if status:
             sql += " AND status=%s"
             args.append(status)
@@ -235,7 +236,8 @@ def create_app(
         cursor: str | None = None,
         conn: Any = Conn,
     ) -> dict[str, Any]:
-        sql, args = ASSET_SELECT + " WHERE a.review_status=%s", [review_status]
+        sql = ASSET_SELECT + " WHERE a.review_status=%s"
+        args: list[Any] = [review_status]
         cur = _cursor(cursor)
         if cur:
             sql += " AND (a.created_at, a.id) > (%s::timestamptz, %s::uuid)"
@@ -277,7 +279,11 @@ def create_app(
                 (new_status, new_key, who, notes, asset_id),
             )
             store.move(old_key, new_key)
-            conn.commit()  # el trigger de la BD escribe audit_log con la trazabilidad
+            try:
+                conn.commit()  # el trigger de la BD escribe audit_log con la trazabilidad
+            except Exception:
+                store.move(new_key, old_key)  # compensación: BD y R2 no divergen
+                raise
         except psycopg.errors.RaiseException as exc:  # defensa de la BD
             conn.rollback()
             code = "watermark_missing" if "watermark" in str(exc) else "review_rejected"

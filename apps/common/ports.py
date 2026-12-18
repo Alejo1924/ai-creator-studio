@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+WM = b"|AI generated|"  # marca simulada en los mocks
+
 
 @dataclass
 class ComfyOutput:
@@ -30,6 +32,9 @@ class Watermarker(Protocol):
     def apply(self, output: ComfyOutput) -> ComfyOutput:
         """Respaldo ffmpeg: devuelve el output con marca y watermark_applied=True."""
 
+    def has_watermark(self, output: ComfyOutput) -> bool:
+        """Verifica la marca "AI generated" en el contenido real (no el flag)."""
+
 
 class Storage(Protocol):
     """Contrato docs/contracts/03: bucket privado, solo URLs prefirmadas <=300 s."""
@@ -49,9 +54,12 @@ class Storage(Protocol):
 class MockComfyClient:
     """Mock de la API de ComfyUI. `workflow_watermarks=False` simula un workflow sin marca."""
 
-    def __init__(self, workflow_watermarks: bool = True, fail_times: int = 0):
+    def __init__(
+        self, workflow_watermarks: bool = True, fail_times: int = 0, spoof_flag: bool = False
+    ):
         self.workflow_watermarks = workflow_watermarks
         self.fail_times = fail_times
+        self.spoof_flag = spoof_flag  # miente: flag true sin marca real
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
 
     def run(self, endpoint: str, workflow_name: str, params: dict[str, Any]) -> list[ComfyOutput]:
@@ -61,11 +69,11 @@ class MockComfyClient:
             raise RuntimeError("mock comfy: fallo simulado")
         return [
             ComfyOutput(
-                data=b"\x89PNG-mock",
+                data=b"\x89PNG-mock" + (WM if self.workflow_watermarks else b""),
                 kind="image",
                 width=1024,
                 height=1024,
-                watermark_applied=self.workflow_watermarks,
+                watermark_applied=self.workflow_watermarks or self.spoof_flag,
             )
         ]
 
@@ -77,8 +85,12 @@ class MockWatermarker:
     def apply(self, output: ComfyOutput) -> ComfyOutput:
         if not self.ok:
             raise RuntimeError("mock ffmpeg: fallo simulado")
+        output.data += WM
         output.watermark_applied = True
         return output
+
+    def has_watermark(self, output: ComfyOutput) -> bool:
+        return output.data.endswith(WM)
 
 
 class InMemoryStorage:

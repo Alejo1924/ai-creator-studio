@@ -49,7 +49,7 @@ CREATE TABLE jobs (
     CONSTRAINT jobs_rating CHECK (content_rating IN ('sfw', 'adult')),
     CONSTRAINT jobs_status CHECK (status IN ('queued', 'running', 'done', 'failed', 'blocked')),
     CONSTRAINT jobs_use CHECK (intended_use IN
-        ('internal', 'profile_photo', 'banner', 'fanvue_intro', 'instagram', 'tiktok')),
+        ('internal', 'fanvue_profile', 'fanvue_banner', 'fanvue_intro', 'instagram', 'tiktok')),
     -- Sec. 7.6: perfil público, banner, intro de Fanvue, Instagram y TikTok: solo sfw.
     CONSTRAINT jobs_public_use_sfw CHECK (intended_use = 'internal' OR content_rating = 'sfw')
 );
