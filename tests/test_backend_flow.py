@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from apps.api.main import create_app
 from apps.common.gate import _fail_closed
 from apps.common.jobqueue import JobQueue
 from apps.common.ports import InMemoryStorage, MockComfyClient, MockWatermarker
@@ -24,7 +25,7 @@ def run_one(conn, queue, comfy=None, wm=None, storage=None):  # type: ignore[no-
 
 def test_blocked_prompt_is_blocked_and_not_enqueued(client: TestClient, queue: JobQueue, persona_id: str):
     add_backend(client)
-    r = client.post("/jobs", json=job_body(persona_id, prompt="blocked-term here"))
+    r = client.post("/api/jobs", json=job_body(persona_id, prompt="blocked-term here"))
     assert r.json()["status"] == "blocked"
     assert queue.size() == 0
 
@@ -35,7 +36,7 @@ def test_gate_unavailable_fails_closed():
 
 def test_adult_without_authorized_backend_is_blocked(client: TestClient, queue: JobQueue, persona_id: str):
     add_backend(client)  # RunPod, adult_allowed=false
-    r = client.post("/jobs", json=job_body(persona_id, content_rating="adult"))
+    r = client.post("/api/jobs", json=job_body(persona_id, content_rating="adult"))
     assert r.json()["status"] == "blocked"
     assert queue.size() == 0
 
@@ -43,13 +44,13 @@ def test_adult_without_authorized_backend_is_blocked(client: TestClient, queue: 
 def test_adult_routes_only_to_adult_backend(client: TestClient, queue: JobQueue, persona_id: str):
     add_backend(client)
     local = add_backend(client, "gpu-local", "local", adult=True)
-    r = client.post("/jobs", json=job_body(persona_id, content_rating="adult"))
+    r = client.post("/api/jobs", json=job_body(persona_id, content_rating="adult"))
     assert r.json()["status"] == "queued"
     assert r.json()["backend_id"] == local["id"]
 
 
 def test_runpod_adult_rejected_by_api_and_db(client: TestClient, db_url: str):
-    r = client.post("/backends", json={"name": "r", "type": "runpod_serverless", "endpoint": "e",
+    r = client.post("/api/backends", json={"name": "r", "type": "runpod_serverless", "endpoint": "e",
                                        "adult_allowed": True})
     assert r.status_code == 422
     with psycopg.connect(db_url) as c, pytest.raises(psycopg.errors.CheckViolation):
@@ -58,14 +59,14 @@ def test_runpod_adult_rejected_by_api_and_db(client: TestClient, db_url: str):
 
 
 def test_persona_age_below_25_rejected(client: TestClient, db_url: str):
-    r = client.post("/personas", json={"name": "x", "lora_trigger": "t", "apparent_age_min": 24})
+    r = client.post("/api/personas", json={"name": "x", "lora_trigger": "t", "apparent_age_min": 24})
     assert r.status_code == 422
     with psycopg.connect(db_url) as c, pytest.raises(psycopg.errors.CheckViolation):
         c.execute("INSERT INTO personas (name,lora_trigger,apparent_age_min) VALUES ('x','t',24)")
 
 
 def test_public_use_requires_sfw(client: TestClient, db_url: str, persona_id: str):
-    r = client.post("/jobs", json=job_body(persona_id, content_rating="adult", intended_use="instagram"))
+    r = client.post("/api/jobs", json=job_body(persona_id, content_rating="adult", intended_use="instagram"))
     assert r.status_code == 422
     with psycopg.connect(db_url) as c, pytest.raises(psycopg.errors.CheckViolation):
         c.execute("INSERT INTO jobs (persona_id,type,content_rating,intended_use,prompt,seed,"
@@ -85,7 +86,7 @@ def test_db_rejects_adult_job_on_non_adult_backend(client: TestClient, db_url: s
 
 def test_audit_log_is_append_only(client: TestClient, conn, persona_id: str):  # type: ignore[no-untyped-def]
     add_backend(client)
-    client.post("/jobs", json=job_body(persona_id))
+    client.post("/api/jobs", json=job_body(persona_id))
     for sql in ("UPDATE audit_log SET actor='x'", "DELETE FROM audit_log", "TRUNCATE audit_log"):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute(sql)  # type: ignore[arg-type]
@@ -104,7 +105,7 @@ def test_priority_then_fifo(queue: JobQueue):
 
 def test_retry_then_success(client: TestClient, conn, queue: JobQueue, persona_id: str):  # type: ignore[no-untyped-def]
     add_backend(client)
-    client.post("/jobs", json=job_body(persona_id))
+    client.post("/api/jobs", json=job_body(persona_id))
     comfy = MockComfyClient(fail_times=1)
     _, out = run_one(conn, queue, comfy)
     assert out == "retry"
@@ -114,11 +115,11 @@ def test_retry_then_success(client: TestClient, conn, queue: JobQueue, persona_i
 
 def test_retries_exhausted_marks_failed(client: TestClient, conn, queue: JobQueue, persona_id: str):  # type: ignore[no-untyped-def]
     add_backend(client)
-    jid = client.post("/jobs", json=job_body(persona_id)).json()["id"]
+    jid = client.post("/api/jobs", json=job_body(persona_id)).json()["id"]
     comfy = MockComfyClient(fail_times=99)
     outs = [run_one(conn, queue, comfy)[1] for _ in range(3)]
     assert outs == ["retry", "retry", "failed"]
-    assert client.get(f"/jobs/{jid}").json()["status"] == "failed"
+    assert client.get(f"/api/jobs/{jid}").json()["status"] == "failed"
 
 
 # --- Flujo completo y revisión humana --------------------------------------------
@@ -127,17 +128,18 @@ def test_end_to_end_approve_moves_prefix_and_audits(
     client: TestClient, conn, queue: JobQueue, storage: InMemoryStorage, persona_id: str  # type: ignore[no-untyped-def]
 ):
     add_backend(client)
-    client.post("/jobs", json=job_body(persona_id))
+    client.post("/api/jobs", json=job_body(persona_id))
     jid, out = run_one(conn, queue, storage=storage)
     assert out == "done"
-    (asset,) = client.get("/assets").json()
+    (asset,) = client.get("/api/assets").json()["items"]
     assert asset["r2_key"].startswith("pending/") and asset["review_status"] == "pending"
     storage.put(asset["r2_key"], b"x")
 
-    r = client.post(f"/assets/{asset['id']}/approve", json={"reviewer": "  "})
-    assert r.status_code == 422  # revisor humano explícito
-    r = client.post(f"/assets/{asset['id']}/approve", json={"reviewer": "ana", "notes": "ok"})
+    assert asset["preview_url"] and asset["backend"] == "pod" and asset["seed"] == 42
+    r = client.post(f"/api/assets/{asset['id']}/approve", json={"notes": "ok"})
     assert r.status_code == 200 and r.json()["r2_key"].startswith("approved/")
+    assert r.json()["reviewer"] == "ana"  # sale de la sesión
+    assert client.post(f"/api/assets/{asset['id']}/approve", json={}).json()["error"]["code"] == "already_reviewed"
     assert r.json()["r2_key"] in storage.objects and asset["r2_key"] not in storage.objects
 
     rows = conn.execute("SELECT * FROM audit_log WHERE action='asset_approved'").fetchall()
@@ -152,16 +154,16 @@ def test_asset_without_watermark_cannot_be_approved(
     client: TestClient, conn, queue: JobQueue, persona_id: str  # type: ignore[no-untyped-def]
 ):
     add_backend(client)
-    client.post("/jobs", json=job_body(persona_id))
+    client.post("/api/jobs", json=job_body(persona_id))
     # Workflow sin marca y respaldo ffmpeg que "no marca": el job falla, no se crea asset aprobable.
     class NoOpWM:
         def apply(self, output):  # type: ignore[no-untyped-def]
             return output  # no aplica marca
     run_one(conn, queue, MockComfyClient(workflow_watermarks=False), NoOpWM())  # type: ignore[arg-type]
-    (asset,) = client.get("/assets").json()
+    (asset,) = client.get("/api/assets").json()["items"]
     assert asset["watermark_applied"] is False
-    r = client.post(f"/assets/{asset['id']}/approve", json={"reviewer": "ana"})
-    assert r.status_code == 409
+    r = client.post(f"/api/assets/{asset['id']}/approve", json={})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "watermark_missing"
     with pytest.raises(psycopg.errors.RaiseException):
         conn.execute("UPDATE assets SET review_status='approved', reviewer='ana' WHERE id=%s",
                      (asset["id"],))
@@ -170,16 +172,25 @@ def test_asset_without_watermark_cannot_be_approved(
 
 def test_ffmpeg_fallback_sets_watermark(client: TestClient, conn, queue: JobQueue, persona_id: str):  # type: ignore[no-untyped-def]
     add_backend(client)
-    client.post("/jobs", json=job_body(persona_id))
+    client.post("/api/jobs", json=job_body(persona_id))
     run_one(conn, queue, MockComfyClient(workflow_watermarks=False))
-    (asset,) = client.get("/assets").json()
+    (asset,) = client.get("/api/assets").json()["items"]
     assert asset["watermark_applied"] is True
 
 
 def test_reviewed_asset_is_final(client: TestClient, conn, queue: JobQueue, persona_id: str):  # type: ignore[no-untyped-def]
     add_backend(client)
-    client.post("/jobs", json=job_body(persona_id))
+    client.post("/api/jobs", json=job_body(persona_id))
     run_one(conn, queue)
-    (asset,) = client.get("/assets").json()
-    assert client.post(f"/assets/{asset['id']}/reject", json={"reviewer": "ana"}).status_code == 200
-    assert client.post(f"/assets/{asset['id']}/approve", json={"reviewer": "ana"}).status_code == 409
+    (asset,) = client.get("/api/assets").json()["items"]
+    r = client.post(f"/api/assets/{asset['id']}/reject", json={})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "notes_required"
+    assert client.post(f"/api/assets/{asset['id']}/reject", json={"notes": "parece menor"}).status_code == 200
+    assert client.post(f"/api/assets/{asset['id']}/approve", json={}).status_code == 409
+
+
+def test_unauthenticated_cannot_review(db_url: str, queue: JobQueue, storage: InMemoryStorage):
+    app = TestClient(create_app(gate=stub_gate, queue=queue, storage=storage, db_url=db_url))
+    assert app.get("/api/health").status_code == 200
+    r = app.post("/api/assets/00000000-0000-0000-0000-000000000000/approve", json={})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "unauthenticated"

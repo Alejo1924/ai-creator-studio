@@ -68,6 +68,7 @@ CREATE TABLE assets (
     reviewer          text,
     reviewed_at       timestamptz,
     notes             text,
+    created_at        timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT assets_review_status CHECK (review_status IN ('pending', 'approved', 'rejected')),
     -- El prefijo en R2 siempre coincide con el estado de revisión.
     CONSTRAINT assets_prefix_matches_status CHECK (split_part(r2_key, '/', 1) = review_status)

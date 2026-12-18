@@ -55,12 +55,13 @@ def storage() -> InMemoryStorage:
 
 @pytest.fixture()
 def client(db_url: str, queue: JobQueue, storage: InMemoryStorage) -> TestClient:
-    return TestClient(create_app(gate=stub_gate, queue=queue, storage=storage, db_url=db_url))
+    return TestClient(create_app(gate=stub_gate, queue=queue, storage=storage, db_url=db_url,
+                                 auth=lambda request: "ana"))
 
 
 @pytest.fixture()
 def persona_id(client: TestClient) -> str:
-    r = client.post("/personas", json={"name": "P", "lora_trigger": "ohwx", "lora_path": "l.safetensors",
+    r = client.post("/api/personas", json={"name": "P", "lora_trigger": "ohwx", "lora_path": "l.safetensors",
                                        "apparent_age_min": 25})
     assert r.status_code == 201
     return str(r.json()["id"])
@@ -73,7 +74,7 @@ def job_body(persona_id: str, **over: object) -> dict[str, object]:
 
 def add_backend(client: TestClient, name: str = "pod", type_: str = "runpod_pod",
                 adult: bool = False) -> dict[str, object]:
-    r = client.post("/backends", json={"name": name, "type": type_, "endpoint": "http://x",
+    r = client.post("/api/backends", json={"name": name, "type": type_, "endpoint": "http://x",
                                        "adult_allowed": adult})
     assert r.status_code == 201, r.text
     return r.json()  # type: ignore[no-any-return]

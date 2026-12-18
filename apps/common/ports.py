@@ -36,6 +36,9 @@ class Storage(Protocol):
 
     def move(self, src_key: str, dst_key: str) -> None: ...
 
+    def presign(self, key: str, expires_s: int = 300) -> str | None:
+        """URL prefirmada de lectura (<=300 s) o None si el objeto no es accesible."""
+
 
 # ----------------------------- mocks ---------------------------------------
 
@@ -84,3 +87,6 @@ class InMemoryStorage:
 
     def move(self, src_key: str, dst_key: str) -> None:
         self.objects[dst_key] = self.objects.pop(src_key)
+
+    def presign(self, key: str, expires_s: int = 300) -> str | None:
+        return f"memory://{key}?expires={min(expires_s, 300)}" if key in self.objects else None
