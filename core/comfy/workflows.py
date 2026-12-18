@@ -18,11 +18,12 @@ SAVE_CLASSES = frozenset({"SaveImage", "SaveVideo"})
 # Lista cerrada de nodos (req. 2 y 3): cualquier otro class_type se rechaza, lo que
 # excluye face swap, IPAdapter/referencias de terceros y salidas sin watermark
 # (PreviewImage, SaveImageWebsocket...). Ampliarla requiere revisión de compliance.
+# LoadImage / CLIPVision* / WanImageToVideo NO están: se reintroducen en MH-133 (I2V)
+# con validación de procedencia de la imagen de entrada.
 ALLOWED_CLASSES = frozenset(
     {
         "CheckpointLoaderSimple", "LoraLoader", "CLIPTextEncode", "EmptyLatentImage",
         "KSampler", "VAEDecode", "UNETLoader", "CLIPLoader", "VAELoader",
-        "CLIPVisionLoader", "LoadImage", "CLIPVisionEncode", "WanImageToVideo",
         "CreateVideo", WATERMARK_CLASS, *SAVE_CLASSES,
     }
 )
