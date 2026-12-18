@@ -2,6 +2,8 @@
 
 Dueños: studio-backend (API), studio-frontend (UI). Auth: usuario único del panel (`PANEL_ADMIN_USER` / `PANEL_ADMIN_PASSWORD_HASH`); todas las rutas salvo `/health` requieren sesión. Errores: JSON `{"error": {"code": str, "message": str}}`.
 
+**Prefijo:** todas las rutas cuelgan de `/api` (p. ej. `/api/assets`). Aprobar/rechazar son `approve` y `reject` separados (no existe `/review`). Los códigos 409 de approve/reject incluyen además `already_reviewed`; reject sin notas → `422 notes_required`. Esquema `Asset`: `id, job_id, kind, r2_key, width, height, duration_s, watermark_applied, review_status, reviewer, reviewed_at, notes, content_rating, prompt, seed, model, lora, backend, preview_url, created_at`. `GET /api/assets` devuelve `{"items":[...],"next_cursor":str|null}`. `preview_url` no se cachea en el cliente.
+
 | Método y ruta | Descripción |
 |---|---|
 | `GET /health` | `{"status":"ok"}` |

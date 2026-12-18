@@ -2,6 +2,8 @@
 
 Dueño: studio-compliance. Revisan cambios: studio-compliance + studio-arquitectura (+ CODEOWNERS). SPEC §7 no negociable: **no hay bandera, modo ni parámetro para saltarlo.**
 
+> **Nota:** la implementación real (MH-119) prevalece sobre este borrador de firmas: `JobRequest(content_rating, prompt, apparent_age_min, negative_prompt, targets, uses_face_swap)`, `evaluate_job(job, backends) -> GateDecision(status, backend_id, reasons)`, `Backend`, `select_backend`, `AssetState`, `require_approvable(asset, reviewer, explicit_action)`, `ComplianceError`. Los códigos y reglas de abajo siguen vigentes.
+
 ```python
 # core/compliance/gate.py
 from dataclasses import dataclass

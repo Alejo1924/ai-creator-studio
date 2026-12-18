@@ -16,9 +16,10 @@ class Storage(Protocol):
 
 ## Media (`core/media`, studio-media)
 ```python
-def apply_watermark(src: Path, dst: Path, text: str = "AI generated") -> Path       # ffmpeg drawtext, respaldo
-def has_watermark(path: Path) -> bool                                               # marca/metadato escrito por el sistema
-def last_frame(video: Path, out_png: Path) -> Path
-def concat(clips: list[Path], dst: Path, *, xfade_s: float = 0.0) -> Path
+def apply_watermark(src: Path, out: Path) -> WatermarkResult   # texto fijo "AI generated"; WatermarkResult(path, applied)
+def has_watermark(path: Path) -> bool                          # lee metadato comment="AI generated"; falta => False
+def extract_last_frame(clip: Path, out_png: Path) -> Path
+def stitch(clips: list[Path], out: Path, mode: Literal["concat", "xfade"] = "concat", xfade_s: float = 0.5) -> Path
 ```
+(Firmas alineadas con MH-121; prevalecen sobre el borrador inicial.)
 - Tras cualquier paso que genere un asset final (incluido `concat`), se garantiza watermark; `watermark_applied=true` solo lo fija esta capa.
