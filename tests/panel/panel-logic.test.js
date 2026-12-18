@@ -36,8 +36,8 @@ test("clasificación desconocida bloquea", () => {
 
 test("adult con destino público bloquea; sfw no", () => {
   for (const d of L.PUBLIC_TARGETS) {
-    assert.ok(L.approveBlockers({ ...ok, content_rating: "adult", destination: d }, true).length > 0, d);
-    assert.deepStrictEqual(L.approveBlockers({ ...ok, destination: d }, true), []);
+    assert.ok(L.approveBlockers({ ...ok, content_rating: "adult", intended_use: d }, true).length > 0, d);
+    assert.deepStrictEqual(L.approveBlockers({ ...ok, intended_use: d }, true), []);
   }
 });
 

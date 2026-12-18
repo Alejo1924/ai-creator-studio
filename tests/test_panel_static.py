@@ -10,7 +10,7 @@ def read(name: str) -> str:
 
 
 def test_css_no_oculta_contenido_en_base():
-    css = re.sub(r"/\*.*?\*/", "", read("panel.css"), flags=re.S)
+    css = re.sub(r"/\*.*?\*/", "", read("panel.css"), flags=re.DOTALL)
     assert "opacity: 0;" not in css and "opacity:0;" not in css
 
 
@@ -29,7 +29,7 @@ def test_aprobar_empieza_deshabilitado_y_no_hay_bypass():
     js = read("panel.js")
     # la decisión siempre pasa por approveBlockers
     assert "L.approveBlockers" in js
-    assert not re.search(r"skip|bypass|force", logic + js, re.I)
+    assert not re.search(r"skip|bypass|force", logic + js, re.IGNORECASE)
 
 
 def test_panel_servido_sin_mock():

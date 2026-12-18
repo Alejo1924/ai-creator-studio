@@ -12,6 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_panel_logic_js():
     r = subprocess.run(
         ["node", "--test", str(ROOT / "tests" / "panel" / "panel-logic.test.js")],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True, text=True, timeout=60, check=False,
     )
     assert r.returncode == 0, r.stdout + r.stderr
