@@ -1,2 +1,90 @@
-# Pendiente: servicios (api, worker, scheduler, postgres, redis) según SPEC.md, sección 3.
-services: {}
+# Stack del VPS (Contabo, CPU). Solo infraestructura: sin valores secretos aquí.
+# Las variables las carga el dueño en el servidor (archivo de entorno propio, nunca en el repo);
+# compose las interpola desde ahí. Plantilla: el archivo de ejemplo de la raíz.
+# Sección 7: el bucket R2 es privado; ningún servicio expone contenido 18+ públicamente.
+name: ai-creator-studio
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: infra/docker/app.Dockerfile
+  restart: unless-stopped
+  environment:
+    POSTGRES_URL: postgresql+psycopg://${POSTGRES_USER:?definir POSTGRES_USER}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?definir POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+    R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+    R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+    R2_BUCKET: ${R2_BUCKET:-}
+    RUNPOD_API_KEY: ${RUNPOD_API_KEY:-}
+    RUNPOD_ENDPOINT_ID: ${RUNPOD_ENDPOINT_ID:-}
+    COMFYUI_POD_URL: ${COMFYUI_POD_URL:-}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    PANEL_ADMIN_USER: ${PANEL_ADMIN_USER:-}
+    PANEL_ADMIN_PASSWORD_HASH: ${PANEL_ADMIN_PASSWORD_HASH:-}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks: [internal]
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?definir POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?definir POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+
+  api:
+    <<: *app
+    command: ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"   # detrás de un proxy inverso con TLS; no exponer directo
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "apps.worker.main"]
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "apps.scheduler.main"]
+
+  # Panel de aprobación (revisión humana obligatoria, sección 7.4).
+  # Misma imagen que la API; el módulo ASGI exacto lo confirman studio-backend/studio-frontend.
+  panel:
+    <<: *app
+    command: ["uvicorn", "apps.api.panel:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  internal:
