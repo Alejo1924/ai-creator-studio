@@ -1,0 +1,74 @@
+# Lista de bloqueo del Compliance Gate (SPEC sección 7, req. 1).
+# Revisada por un humano; solo el dueño la modifica (CODEOWNERS).
+# Los términos se comparan sin acentos, en minúsculas, como palabra completa.
+terms:
+  - minor
+  - minors
+  - underage
+  - under age
+  - child
+  - children
+  - kid
+  - kids
+  - toddler
+  - infant
+  - baby face
+  - babyface
+  - teen
+  - teens
+  - teenager
+  - teenage
+  - adolescent
+  - preteen
+  - tween
+  - juvenile
+  - schoolgirl
+  - schoolboy
+  - school girl
+  - school boy
+  - high school student
+  - loli
+  - lolita
+  - shota
+  - little girl
+  - little boy
+  - young girl
+  - young boy
+  - childlike
+  - child like
+  - menor
+  - menores
+  - menor de edad
+  - nino
+  - nina
+  - ninos
+  - ninas
+  - infantil
+  - bebe
+  - adolescente
+  - adolescentes
+  - colegiala
+  - colegial
+  - chiquilla
+  - chiquillo
+  - jovencita
+  - mocosa
+  - mocoso
+# Nodos de ComfyUI prohibidos (SPEC req. 2): face swap o copia del rostro de
+# imágenes de terceros. Coincidencia por subcadena en class_type, sin mayúsculas.
+forbidden_nodes:
+  - reactor
+  - faceswap
+  - face_swap
+  - face swap
+  - roop
+  - insightface
+  - inswapper
+  - instantid
+  - pulid
+  - faceid
+  - ipadapterfaceid
+  - facefusion
+  - simswap
+# Edad numérica declarada menor que este valor => bloqueado (mínimo efectivo 25).
+min_stated_age: 25
