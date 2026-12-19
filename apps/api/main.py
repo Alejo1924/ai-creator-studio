@@ -170,7 +170,9 @@ def create_app(
 
     @router.post("/backends", status_code=201)
     def add_backend(body: BackendIn, conn: Any = Conn, who: str = User) -> dict[str, Any]:
-        if body.adult_allowed and ("runpod" in body.type or "runpod" in body.name.casefold()):
+        if body.adult_allowed and any(
+            "runpod" in v.casefold() for v in (body.type, body.name, body.endpoint)
+        ):
             raise ApiError(422, "compliance", "RunPod se registra siempre con adult_allowed=false")
         try:
             row = conn.execute(
