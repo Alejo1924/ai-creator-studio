@@ -1,0 +1,32 @@
+{
+  "model": "flux.1-schnell",
+  "size": [1024, 1024],
+  "common_traits": "adult woman in her late twenties (28 years old), fictional person, curvy hourglass figure with full bust and wide hips, healthy athletic legs, warm tan skin with natural texture and visible pores, dark brown almond eyes, long wavy dark chestnut hair, small beauty mark under left eye",
+  "common_style": "photorealistic fashion catalog photo, shot on 85mm lens, soft natural light, neutral light-grey studio background, relaxed natural pose, fully clothed in a casual fitted white cotton t-shirt and high-waist blue jeans, wholesome and professional, sharp focus, 8k",
+  "proposals": [
+    {
+      "id": "A",
+      "name": "Ariana - rostro ovalado",
+      "seed": 1101,
+      "face": "oval face, soft cheekbones, defined but delicate jawline, medium-thick dark eyebrows, full natural lips, gentle confident smile"
+    },
+    {
+      "id": "B",
+      "name": "Ariana - rostro corazon",
+      "seed": 2202,
+      "face": "heart-shaped face, high cheekbones, pointed delicate chin, arched dark eyebrows, medium lips, warm closed-lip smile"
+    },
+    {
+      "id": "C",
+      "name": "Ariana - rostro redondeado suave",
+      "seed": 3303,
+      "face": "softly rounded face, prominent cheeks, strong straight eyebrows, full lips, bright open smile, mature adult features"
+    }
+  ],
+  "rules": [
+    "SFW: ropa completa y casual, poses naturales de catalogo, nada sexualizado ni explicito",
+    "ficticia y sin parecido a personas reales; el revisor humano descarta cualquier parecido",
+    "rechazar cualquier resultado que parezca menor de edad (debe verse claramente 25+)",
+    "toda imagen lleva la marca 'AI generated' y se registra en persona/manifest.json"
+  ]
+}
