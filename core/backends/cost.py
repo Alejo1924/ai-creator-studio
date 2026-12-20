@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from core.comfy.client import ComfyError
+
 
 @dataclass(frozen=True)
 class JobCost:
@@ -32,6 +34,18 @@ class JobCost:
 
 
 CostSink = Callable[[JobCost], None]
+
+
+class CostCapExceeded(ComfyError):
+    """El costo estimado del job superó RUNPOD_MAX_COST_PER_JOB_USD."""
+
+
+def max_seconds(usd_per_hour: float | None, cap_usd: float | None) -> float | None:
+    """Segundos máximos antes de alcanzar el tope; None si no hay tarifa o tope (no se puede
+    estimar: el tope por job no aplica y queda solo el timeout)."""
+    if usd_per_hour is None or cap_usd is None or usd_per_hour <= 0:
+        return None
+    return cap_usd / usd_per_hour * 3600.0
 
 
 @dataclass(frozen=True)
