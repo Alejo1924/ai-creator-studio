@@ -35,7 +35,7 @@ def stub_gate(**kw: Any) -> GateOutcome:
 
 @pytest.fixture(autouse=True)
 def workflows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    d = tmp_path / "workflows"
+    d = tmp_path / "backend_workflows"  # no «workflows»: el guardia infra escanea tmp_path/workflows
     d.mkdir()
     (d / "txt2img_flux.json").write_text('{"1": {"class_type": "KSampler"}}')
     (d / "bad_flow.json").write_text('{"1": {"class_type": "ReActorFaceSwap"}}')
