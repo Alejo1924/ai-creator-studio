@@ -8,7 +8,8 @@ from core.backends.runpod_lifecycle import RunPodApi, run_pod_with_cap
 
 
 class Fake:
-    def __init__(self, statuses: list[str], cost: Any = 0.89) -> None:
+    def __init__(self, statuses: list[str], cost: Any = 0.89, no_id: bool = False) -> None:
+        self.no_id = no_id
         self.statuses = statuses
         self.cost = cost
         self.log: list[str] = []
@@ -20,10 +21,16 @@ class Fake:
         if req.method == "POST":
             body = req.read().decode()
             assert "volume" not in body and "mounts" not in body  # sin volumen
+            if self.no_id:
+                return httpx.Response(201, json={"status": "PROVISIONING"})
             return httpx.Response(201, json={"id": "pod1", "cost": self.cost, "status": "PROVISIONING"})
         if req.method == "DELETE":
             self.deleted = True
             return httpx.Response(204)
+        if req.url.path == "/pods":  # listado
+            return httpx.Response(
+                200, json=[{"id": "orf1", "name": "step1"}, {"id": "otro", "name": "ajeno"}]
+            )
         if self.deleted:
             return httpx.Response(404)
         st = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
@@ -93,6 +100,22 @@ def test_other_error_still_terminates() -> None:
 
     rep = _run(f, boom)
     assert rep.terminated and not rep.capped and "falló ComfyUI" in rep.errors[0]
+
+
+def test_create_without_id_terminates_orphans_by_name() -> None:
+    f = Fake(["RUNNING"], no_id=True)
+    rep = _run(f, lambda *_: "no")
+    assert rep.result is None and rep.orphans_terminated == ["orf1"]  # no toca pods ajenos
+    assert any("CREATE_WITHOUT_ID" in e for e in rep.errors)
+    assert "DELETE /pods/orf1" in f.log and "DELETE /pods/otro" not in f.log
+    assert rep.estimated_usd >= 0 and rep.cost_per_hr > 0  # tarifa conservadora, no 0
+
+
+def test_unknown_cost_uses_conservative_rate_and_short_wait() -> None:
+    f = Fake(["RUNNING"], cost=None)
+    rep = _run(f, lambda *_: "no", poll_s=30)  # espera máxima 120 s, no 600
+    assert rep.seconds <= 150 and rep.terminated
+    assert rep.cost_per_hr == 1.34 and rep.estimated_usd > 0  # nunca 0 engañoso
 
 
 def test_cap_above_step1_limit_rejected_before_any_call() -> None:

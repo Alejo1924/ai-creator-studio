@@ -53,5 +53,16 @@ def test_invalid_cap_fails_closed(bad: str) -> None:
 def test_unknown_kind_and_key_not_in_repr() -> None:
     with pytest.raises(ValueError):
         build_runpod_backend("local", "p", "http://c", {})
-    s = build_runpod_backend("runpod_serverless", "s", "http://s", {"RUNPOD_API_KEY": "topsecret"})
+    env = {"RUNPOD_API_KEY": "topsecret", "RUNPOD_COST_PER_HOUR_USD": "1.34"}
+    s = build_runpod_backend("runpod_serverless", "s", "http://s", env)
     assert "topsecret" not in repr(s)
+
+
+@pytest.mark.parametrize("kind", ["runpod_pod", "runpod_serverless"])
+def test_real_key_without_rate_fails_closed(kind: str) -> None:
+    with pytest.raises(ValueError):
+        build_runpod_backend(kind, "b", "http://x", {"RUNPOD_API_KEY": "k"})
+    with pytest.raises(ValueError):
+        build_runpod_backend(
+            kind, "b", "http://x", {"RUNPOD_API_KEY": "k", "RUNPOD_COST_PER_HOUR_USD": "0"}
+        )

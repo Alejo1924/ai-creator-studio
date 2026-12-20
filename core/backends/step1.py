@@ -92,6 +92,7 @@ def execute(api: RunPodApi, image: str, out: Path) -> dict[str, Any]:
         "pod_id": rep.pod_id,
         "images": rep.result,
         "terminated": rep.terminated,
+        "orphans_terminated": rep.orphans_terminated,
         "capped": rep.capped,
         "estimated_usd": round(rep.estimated_usd, 4),
         "seconds": round(rep.seconds, 1),

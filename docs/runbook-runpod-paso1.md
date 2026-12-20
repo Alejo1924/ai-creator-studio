@@ -44,6 +44,12 @@ Salida: un JSON con `pod_id`, `images`, `terminated`, `capped`, `estimated_usd`,
 `errors` y `provider_billing` (respuesta cruda de RunPod).
 
 ## Después
+- **Siempre revisa la consola de RunPod** (Pods y Network Volumes), aunque el informe diga
+  `terminated: true`. Si la creación falla o no devuelve `id` (`CREATE_WITHOUT_ID`), el script
+  busca por nombre (`step1-conexion`) y termina los que coincidan (`orphans_terminated`), pero
+  puede quedar uno que no lo haga: confírmalo a mano.
+- Mientras RunPod no informe el costo por hora se asume USD 1,34/h (conservador; espera máx.
+  120 s), por lo que `estimated_usd` nunca es 0 en un fallo.
 - Si `terminated` es `false` o hay `TERMINATE_FAILED`: terminar el pod a mano **de inmediato**
   en la consola de RunPod y avisar al dueño.
 - Comparar `estimated_usd` con el gasto real de `provider_billing` y con la consola; comentar

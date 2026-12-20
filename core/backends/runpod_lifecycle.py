@@ -18,6 +18,10 @@ import httpx
 BASE_URL = "https://api.runpod.io/v2"
 GPU_4090 = "NVIDIA GeForce RTX 4090"
 HARD_CAP_USD = 0.50
+# Tarifa conservadora mientras RunPod no informa el costo real: la serverless 4090 (USD 1,34/h,
+# leída en runpod.io/pricing el 2026-12-20) es la más alta de la 4090; el pod cuesta 0,89/h.
+ASSUMED_COST_PER_HR = 1.34
+MAX_COST_WAIT_S = 120.0
 
 
 class HardCapReached(RuntimeError):
@@ -68,6 +72,18 @@ class RunPodApi:
         if r.status_code not in (200, 202, 204, 404):
             raise RuntimeError(f"terminar pod falló: {r.status_code}")
 
+    def terminate_by_name(self, name: str) -> list[str]:
+        """Termina todos los pods cuyo nombre coincida (para pods huérfanos sin id)."""
+        r = self._http.get("/pods")
+        if r.status_code != 200:
+            raise RuntimeError(f"listar pods falló: {r.status_code}")
+        body = r.json()
+        pods = body if isinstance(body, list) else body.get("pods", [])
+        ids = [str(p["id"]) for p in pods if p.get("name") == name and p.get("id")]
+        for pod_id in ids:
+            self.delete_pod(pod_id)
+        return ids
+
     def billing_pods(self, start_iso: str, end_iso: str) -> Any:
         r = self._http.get("/billing/pods", params={"startTime": start_iso, "endTime": end_iso})
         if r.status_code != 200:
@@ -81,6 +97,7 @@ class Step1Report:
     cost_per_hr: float = 0.0
     seconds: float = 0.0
     estimated_usd: float = 0.0
+    orphans_terminated: list[str] = field(default_factory=list)
     terminated: bool = False
     capped: bool = False
     result: Any = None
@@ -95,7 +112,7 @@ def run_pod_with_cap(
     work: Callable[[str, float], Any],
     hard_cap_usd: float = HARD_CAP_USD,
     poll_s: float = 5.0,
-    boot_timeout_s: float = 600.0,
+    boot_timeout_s: float = MAX_COST_WAIT_S,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Step1Report:
@@ -110,18 +127,36 @@ def run_pod_with_cap(
         raise ValueError(f"el tope duro del Paso 1 debe estar en (0, {HARD_CAP_USD}] USD")
     rep = Step1Report()
     start = clock()
-    pod = api.create_pod(name, image)
+    # Hasta que RunPod informe el costo real se usa una tarifa conservadora (nunca 0).
+    rep.cost_per_hr = ASSUMED_COST_PER_HR
+    try:
+        pod = api.create_pod(name, image)
+    except Exception as e:  # noqa: BLE001 - la creación pudo llegar a RunPod aunque falle
+        rep.errors.append(f"CREATE_FAILED: {type(e).__name__}")
+        pod = {}
     rep.pod_id = str(pod.get("id", ""))
     if not rep.pod_id:
-        raise RuntimeError("respuesta de creación sin id: no se puede garantizar el apagado")
+        # Posible pod huérfano: se busca por nombre y se termina todo lo que coincida.
+        rep.errors.append("CREATE_WITHOUT_ID: revisa la consola de RunPod por pods huérfanos")
+        try:
+            rep.orphans_terminated = api.terminate_by_name(name)
+            rep.terminated = True
+        except Exception as e:  # noqa: BLE001 - hay que revisar la consola a mano
+            rep.errors.append(f"ORPHAN_SEARCH_FAILED: {type(e).__name__}")
+        rep.seconds = clock() - start
+        rep.estimated_usd = rep.cost_per_hr * rep.seconds / 3600.0
+        return rep
     try:
         cost = pod.get("cost")
-        while not isinstance(cost, (int, float)) or cost <= 0:  # coste/h aún no informado
-            if clock() - start > boot_timeout_s:
+        while not isinstance(cost, (int, float)) or cost <= 0:  # costo/h aún no informado
+            if clock() - start > min(boot_timeout_s, MAX_COST_WAIT_S):
                 raise RuntimeError("RunPod no informó el costo por hora: se aborta y se termina")
+            if (clock() - start) * rep.cost_per_hr / 3600.0 >= hard_cap_usd:
+                rep.capped = True
+                raise HardCapReached("tope duro alcanzado esperando el costo por hora")
             sleep(poll_s)
             cost = (api.get_pod(rep.pod_id) or {}).get("cost")
-        rep.cost_per_hr = float(cost)
+        rep.cost_per_hr = max(float(cost), 0.0)
         cap_seconds = hard_cap_usd / rep.cost_per_hr * 3600.0
 
         def remaining() -> float:

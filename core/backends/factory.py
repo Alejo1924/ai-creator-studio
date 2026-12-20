@@ -49,6 +49,8 @@ def build_runpod_backend(
     if not api_key:
         return MockRunPodBackend(name, kind)
     rate_val = _positive(env, "RUNPOD_COST_PER_HOUR_USD", None)
+    if rate_val is None:  # clave real sin tarifa: no se puede aplicar el tope => falla cerrado
+        raise ValueError("RUNPOD_COST_PER_HOUR_USD es obligatoria con una RUNPOD_API_KEY real")
     rate = Rate(rate_val, verified=env.get("RUNPOD_RATE_VERIFIED", "").lower() == "true")
     if kind == "runpod_serverless":
         return RunPodServerlessBackend(
