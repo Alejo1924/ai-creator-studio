@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -34,6 +35,35 @@ def _valid_cost(value: float | None, job_id: str) -> float | None:
         log.warning("costo inválido ignorado para job %s", job_id)
         return None
     return round(value, 6)
+
+
+DEFAULT_MAX_COST_PER_DAY_USD = 5.0
+
+
+def _daily_cap(env: Any = None) -> float:
+    """RUNPOD_MAX_COST_PER_DAY_USD; si falta o es inválida, el valor por defecto (falla cerrado)."""
+    raw = (os.environ if env is None else env).get("RUNPOD_MAX_COST_PER_DAY_USD", "")
+    try:
+        cap = float(raw)
+    except ValueError:
+        return DEFAULT_MAX_COST_PER_DAY_USD
+    return cap if math.isfinite(cap) and cap >= 0 else DEFAULT_MAX_COST_PER_DAY_USD
+
+
+def _daily_cap_reason(conn: Conn, backend: dict[str, Any]) -> str | None:
+    """Tope diario de gasto en backends runpod_* (día UTC). None si se puede despachar."""
+    if not str(backend["type"]).startswith("runpod"):
+        return None
+    row = conn.execute(
+        "SELECT COALESCE(SUM(j.cost_usd), 0) AS spent FROM jobs j"
+        " JOIN backends b ON b.id = j.backend_id WHERE b.type LIKE 'runpod%%'"
+        " AND (j.created_at AT TIME ZONE 'UTC')::date = (now() AT TIME ZONE 'UTC')::date"
+    ).fetchone()
+    spent = float(row["spent"]) if row else 0.0
+    cap = _daily_cap()
+    if spent >= cap:
+        return f"tope diario de costo RunPod alcanzado ({spent:.2f} >= {cap:.2f} USD)"
+    return None
 
 
 def _notify(
@@ -78,6 +108,10 @@ def process_job(
         return _block(conn, job_id, "backend no disponible")
     if job["content_rating"] == "adult" and not backend["adult_allowed"]:
         return _block(conn, job_id, "job adult en backend sin adult_allowed")
+
+    cap_reason = _daily_cap_reason(conn, backend)
+    if cap_reason:
+        return _block(conn, job_id, cap_reason)
 
     # I2V: el origen sale de la BD (no del body) y debe ser un asset approved con rating <= job.
     src_reason, input_name = check_source_asset(conn, job)
