@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 
 from apps.common.jobqueue import JobQueue
 from apps.common.ports import InMemoryStorage, MockComfyClient, MockWatermarker
-from apps.worker.processor import _daily_cap, process_job
+from apps.worker import processor
+from apps.worker.processor import _daily_cap, _job_cap, process_job
 from tests.conftest import add_backend, job_body, stub_gate
 
 
@@ -126,6 +127,74 @@ def test_non_runpod_backend_not_capped(client: TestClient, conn, queue: JobQueue
     add_backend(client, "local", "local")
     client.post("/api/jobs", json=job_body(persona_id))
     assert _run(conn, queue, MockComfyClient())[1] == "done"
+
+
+@pytest.mark.parametrize("raw", ["", "abc", "-1", "nan", "inf"])
+def test_job_cap_defaults_to_3_when_missing_or_invalid(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_JOB_USD", raw)
+    assert _job_cap() == 3.0
+    monkeypatch.delenv("RUNPOD_MAX_COST_PER_JOB_USD")
+    assert _job_cap() == 3.0
+
+
+def test_no_env_at_all_uses_default_caps(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.delenv("RUNPOD_MAX_COST_PER_DAY_USD", raising=False)
+    monkeypatch.delenv("RUNPOD_MAX_COST_PER_JOB_USD", raising=False)
+    assert _daily_cap() == 5.0
+    b = add_backend(client, "rp", "runpod_pod")
+    _spend(conn, persona_id, str(b["id"]), 5.0)  # tope por defecto alcanzado
+    out, comfy, _ = _post_and_run(client, conn, queue, persona_id)
+    assert out == "blocked" and comfy.calls == []
+
+
+def test_unknown_daily_spend_blocks_job(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    add_backend(client, "rp", "runpod_pod")
+
+    def boom(_conn: object) -> float:
+        raise RuntimeError("BD caída")
+
+    monkeypatch.setattr(processor, "_spent_today", boom)
+    out, comfy, jid = _post_and_run(client, conn, queue, persona_id)
+    assert out == "blocked" and comfy.calls == []
+    err = conn.execute("SELECT error FROM jobs WHERE id=%s", (jid,)).fetchone()["error"]
+    assert "desconocido" in err
+
+
+def test_job_over_cap_is_cancelled_and_cost_counts(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.delenv("RUNPOD_MAX_COST_PER_JOB_USD", raising=False)
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "100")
+    add_backend(client, "rp", "runpod_serverless")
+    client.post("/api/jobs", json=job_body(persona_id))
+    jid, out = _run(conn, queue, MockComfyClient(cost_usd=3.5))
+    assert out == "failed"
+    row = conn.execute("SELECT status, error, cost_usd FROM jobs WHERE id=%s", (jid,)).fetchone()
+    assert row["status"] == "failed" and "tope por job" in row["error"]
+    assert float(row["cost_usd"]) == 3.5  # el gasto real queda registrado
+    assert conn.execute("SELECT count(*) AS n FROM assets").fetchone()["n"] == 0
+    assert conn.execute("SELECT 1 FROM audit_log WHERE action='job.cost_exceeded'").fetchone()
+    assert queue.size() == 0  # sin reintento
+
+
+def test_job_at_cap_is_allowed(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.delenv("RUNPOD_MAX_COST_PER_JOB_USD", raising=False)
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "100")
+    add_backend(client, "rp", "runpod_serverless")
+    client.post("/api/jobs", json=job_body(persona_id))
+    assert _run(conn, queue, MockComfyClient(cost_usd=3.0))[1] == "done"
+
+
+def test_env_can_lower_job_cap_explicitly(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_JOB_USD", "0.5")
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "100")
+    add_backend(client, "rp", "runpod_pod")
+    client.post("/api/jobs", json=job_body(persona_id))
+    assert _run(conn, queue, MockComfyClient(cost_usd=0.6))[1] == "failed"
+
+
+def test_non_runpod_job_not_subject_to_job_cap(client: TestClient, conn, queue: JobQueue, persona_id: str) -> None:  # type: ignore[no-untyped-def]
+    add_backend(client, "local", "local")
+    client.post("/api/jobs", json=job_body(persona_id))
+    assert _run(conn, queue, MockComfyClient(cost_usd=50.0))[1] == "done"
 
 
 @pytest.mark.parametrize("raw,expected", [("", 5.0), ("abc", 5.0), ("-1", 5.0), ("nan", 5.0),

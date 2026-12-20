@@ -50,7 +50,7 @@ def _daily_cap(env: Any = None) -> float:
     return cap if math.isfinite(cap) and cap >= 0 else DEFAULT_MAX_COST_PER_DAY_USD
 
 
-DEFAULT_ESTIMATE_PER_JOB_USD = 0.5
+DEFAULT_MAX_COST_PER_JOB_USD = 3.0  # los topes no son secretos: viven en el código
 
 
 def is_runpod(backend: dict[str, Any]) -> bool:
@@ -58,15 +58,21 @@ def is_runpod(backend: dict[str, Any]) -> bool:
     return any("runpod" in str(backend.get(k, "")).casefold() for k in ("type", "name", "endpoint"))
 
 
-def _estimate_per_job(env: Any = None) -> float:
-    """Costo conservador de un job RunPod sin costo registrado: RUNPOD_MAX_COST_PER_JOB_USD
-    (el máximo que puede costar), o 0,50 USD si falta o es inválido."""
+def _job_cap(env: Any = None) -> float:
+    """RUNPOD_MAX_COST_PER_JOB_USD; si falta o es inválida, el valor por defecto (falla cerrado).
+    Un valor válido del entorno cambia el tope de forma explícita."""
     raw = (os.environ if env is None else env).get("RUNPOD_MAX_COST_PER_JOB_USD", "")
     try:
-        est = float(raw)
+        cap = float(raw)
     except ValueError:
-        return DEFAULT_ESTIMATE_PER_JOB_USD
-    return est if math.isfinite(est) and est > 0 else DEFAULT_ESTIMATE_PER_JOB_USD
+        return DEFAULT_MAX_COST_PER_JOB_USD
+    return cap if math.isfinite(cap) and cap >= 0 else DEFAULT_MAX_COST_PER_JOB_USD
+
+
+def _estimate_per_job() -> float:
+    """Costo conservador de un job RunPod sin costo registrado: el máximo permitido por job
+    (nunca 0, aunque el tope valga 0)."""
+    return _job_cap() or DEFAULT_MAX_COST_PER_JOB_USD
 
 
 def _daily_cap_reason(conn: Conn, backend: dict[str, Any]) -> str | None:
@@ -78,6 +84,19 @@ def _daily_cap_reason(conn: Conn, backend: dict[str, Any]) -> str | None:
     """
     if not is_runpod(backend):
         return None
+    try:
+        spent = _spent_today(conn)
+    except Exception as exc:  # noqa: BLE001 - gasto desconocido => se bloquea (falla cerrado)
+        conn.rollback()
+        log.warning("no se pudo leer el gasto del día (%s)", type(exc).__name__)
+        return "gasto diario de RunPod desconocido: job bloqueado por seguridad"
+    cap = _daily_cap()
+    if spent >= cap:
+        return f"tope diario de costo RunPod alcanzado ({spent:.2f} >= {cap:.2f} USD)"
+    return None
+
+
+def _spent_today(conn: Conn) -> float:
     row = conn.execute(
         "SELECT COALESCE(SUM(COALESCE(j.cost_usd, %s)), 0) AS spent FROM jobs j"
         " JOIN backends b ON b.id = j.backend_id"
@@ -89,11 +108,9 @@ def _daily_cap_reason(conn: Conn, backend: dict[str, Any]) -> str | None:
         "      AND a.action IN ('job_retry', 'job.dispatched'))))",
         (_estimate_per_job(),),
     ).fetchone()
-    spent = float(row["spent"]) if row else 0.0
-    cap = _daily_cap()
-    if spent >= cap:
-        return f"tope diario de costo RunPod alcanzado ({spent:.2f} >= {cap:.2f} USD)"
-    return None
+    if row is None:
+        raise RuntimeError("sin resultado")
+    return float(row["spent"])
 
 
 def _notify(
@@ -172,6 +189,20 @@ def process_job(
         if not outputs:
             raise RuntimeError("ComfyUI no devolvió resultados")
         cost = _valid_cost(result.cost_usd, job_id)
+        job_cap = _job_cap()
+        if is_runpod(backend) and cost is not None and cost > job_cap:
+            # Tope por job: se descarta el resultado (no se guardan assets), se registra el
+            # gasto real para el tope diario y no se reintenta.
+            msg = f"costo del job {cost:.4f} USD supera el tope por job ({job_cap:.2f} USD)"
+            conn.execute(
+                "UPDATE jobs SET status='failed', error=%s, cost_usd=%s WHERE id=%s",
+                (msg, cost, job_id),
+            )
+            audit(conn, "job", job_id, "job.cost_exceeded", "worker",
+                  {"cost_usd": cost, "cap_usd": job_cap, "backend": backend["name"]})
+            conn.commit()
+            queue.done(job_id)
+            return "failed"
         staged: list[tuple[uuid.UUID, str, Any]] = []
         for i, out in enumerate(outputs):
             # Sec. 7.3: no se confía en el flag del workflow; se verifica la marca real y,
