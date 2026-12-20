@@ -1,0 +1,5 @@
+{
+  "1": {"class_type": "LoadImage", "inputs": {"image": "tercero.png"}},
+  "2": {"class_type": "ReActorFaceSwap", "inputs": {"source_image": ["1", 0]}},
+  "9": {"class_type": "SaveImage", "inputs": {}}
+}

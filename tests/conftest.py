@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,9 @@ from apps.api.main import create_app
 from apps.common.gate import GateOutcome
 from apps.common.jobqueue import JobQueue
 from apps.common.ports import InMemoryStorage
+from tests.mocks.comfy_mock import ComfyMock
 
+FIXTURES = Path(__file__).parent / "fixtures"
 MIGRATIONS = sorted((Path(__file__).parent.parent / "db" / "migrations").glob("*.sql"))
 
 
@@ -97,3 +100,14 @@ def add_backend(client: TestClient, name: str = "pod", type_: str = "runpod_pod"
                                        "adult_allowed": adult})
     assert r.status_code == 201, r.text
     return r.json()  # type: ignore[no-any-return]
+
+
+@pytest.fixture
+def comfy():  # type: ignore[no-untyped-def]
+    with ComfyMock() as m:
+        yield m
+
+
+@pytest.fixture
+def workflow_sfw() -> Any:
+    return json.loads((FIXTURES / "workflow_sfw_image.json").read_text())
