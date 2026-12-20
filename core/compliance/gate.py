@@ -38,6 +38,35 @@ class GateDecision:
         return self.status == "queued"
 
 
+def workflow_positive_texts(workflow: Mapping[str, Any]) -> list[str]:
+    """Textos de CLIPTextEncode del workflow API que no alimentan una entrada 'negative'."""
+    if not isinstance(workflow, Mapping):
+        return []  # ilegible: ya lo bloquea find_forbidden_nodes
+    negatives: set[str] = set()
+    positives: set[str] = set()
+    for node in workflow.values():
+        inputs = node.get("inputs") if isinstance(node, dict) else None
+        if not isinstance(inputs, dict):
+            continue
+        for key, bucket in (("negative", negatives), ("positive", positives)):
+            link = inputs.get(key)
+            if isinstance(link, list) and link:
+                bucket.add(str(link[0]))
+    # Un nodo que también alimenta 'positive' se revisa siempre (evita el truco de
+    # conectarlo a ambos lados para esconder el texto).
+    negatives -= positives
+    texts: list[str] = []
+    for node_id, node in workflow.items():
+        if not isinstance(node, dict) or node.get("class_type") != "CLIPTextEncode":
+            continue
+        if str(node_id) in negatives:
+            continue
+        text = (node.get("inputs") or {}).get("text")
+        if isinstance(text, str):
+            texts.append(text)
+    return texts
+
+
 def evaluate_job(job: JobRequest, backends: Iterable[Backend]) -> GateDecision:
     """Devuelve queued (con backend) o blocked (con razones). Fail-closed."""
     reasons: list[str] = []
@@ -53,6 +82,9 @@ def evaluate_job(job: JobRequest, backends: Iterable[Backend]) -> GateDecision:
         reasons.extend(find_violations(job.prompt))
         if job.workflow is not None:
             reasons.extend(find_forbidden_nodes(job.workflow))
+            # El texto que realmente llega a la GPU manda, no solo job.prompt.
+            for text in workflow_positive_texts(job.workflow):
+                reasons.extend(find_violations(text))
     except BlocklistError as exc:
         reasons.append(str(exc))
 
