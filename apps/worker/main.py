@@ -17,6 +17,7 @@ from apps.common.jobqueue import JobQueue
 from apps.common.notifier import load_notifier
 from apps.common.ports import InMemoryStorage, MockComfyClient, MockWatermarker
 from apps.worker.processor import process_job
+from core.storage import make_storage
 
 log = logging.getLogger("worker")
 
@@ -25,8 +26,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     queue = JobQueue(redis.Redis.from_url(os.environ["REDIS_URL"]))
     gate = load_gate()
-    log.warning("Usando mocks de ComfyUI y R2 (proveedores sin configurar)")
-    comfy, wm, storage = MockComfyClient(), MockWatermarker(), InMemoryStorage()
+    storage = make_storage()
+    if isinstance(storage, InMemoryStorage):
+        log.warning("Usando almacenamiento mock (R2 sin configurar)")
+    log.warning("Usando mock de ComfyUI (proveedor sin configurar)")
+    comfy, wm = MockComfyClient(), MockWatermarker()
     notifier = load_notifier()
     conn = connect()
     while True:

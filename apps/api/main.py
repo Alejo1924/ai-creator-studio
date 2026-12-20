@@ -25,6 +25,7 @@ from apps.common.gate import GateFn, load_gate
 from apps.common.jobqueue import JobQueue
 from apps.common.ports import InMemoryStorage, Storage
 from apps.common.service import create_job
+from core.storage import make_storage
 
 log = logging.getLogger("api")
 
@@ -118,8 +119,9 @@ def create_app(
     gate_fn = gate or load_gate()
     q = queue or JobQueue(redis.Redis.from_url(os.environ["REDIS_URL"]))
     if storage is None:
-        log.warning("Usando almacenamiento mock (R2 sin configurar)")
-        storage = InMemoryStorage()
+        storage = make_storage()
+        if isinstance(storage, InMemoryStorage):
+            log.warning("Usando almacenamiento mock (R2 sin configurar)")
     store: Storage = storage
     auth_fn: AuthFn = auth or _no_session_auth
 
