@@ -20,6 +20,22 @@ class WatermarkResult:
     path: Path
     watermark_applied: bool
 
+    @property
+    def applied(self) -> bool:  # nombre del contrato 03-storage-r2
+        return self.watermark_applied
+
+
+def has_watermark(path: Path | str) -> bool:
+    """True solo si el metadato comment == «AI generated». Falta o ilegible => False."""
+    path = Path(path)
+    ensure_input(path)
+    try:
+        out = run([require_binary("ffprobe"), "-v", "error", "-show_entries",
+                   "format_tags=comment", "-of", "default=nw=1:nk=1", str(path)])
+    except MediaError:
+        return False
+    return out.strip() == WATERMARK_TEXT
+
 
 def build_drawtext_filter(fontfile: str | None = None) -> str:
     font = f"fontfile={fontfile}:" if fontfile else ""
@@ -38,7 +54,7 @@ def apply_watermark(src: Path | str, out: Path | str, *, fontfile: str | None = 
     if src.resolve() == out.resolve():
         raise MediaError("La salida debe ser distinta de la entrada")
     cmd = [require_binary("ffmpeg"), "-y", "-v", "error", "-i", str(src),
-           "-vf", build_drawtext_filter(fontfile)]
+           "-vf", build_drawtext_filter(fontfile), "-metadata", f"comment={WATERMARK_TEXT}"]
     if ext in VIDEO_EXTS:
         cmd += ["-c:a", "copy"]
     else:
