@@ -13,7 +13,8 @@ from apps.common.gate import GateFn
 from apps.common.jobqueue import JobQueue
 from apps.common.notifier import Notifier, PendingAsset
 from apps.common.ports import ComfyClient, Storage, Watermarker
-from apps.common.service import Conn, gate_check
+from apps.common.service import Conn, check_source_asset, gate_check
+from core.comfy.workflows import approved_inputs
 
 log = logging.getLogger("worker")
 
@@ -78,24 +79,31 @@ def process_job(
     if job["content_rating"] == "adult" and not backend["adult_allowed"]:
         return _block(conn, job_id, "job adult en backend sin adult_allowed")
 
+    # I2V: el origen sale de la BD (no del body) y debe ser un asset approved con rating <= job.
+    src_reason, input_name = check_source_asset(conn, job)
+    if src_reason:
+        return _block(conn, job_id, src_reason)
+
     conn.execute("UPDATE jobs SET status='running', error=NULL WHERE id=%s", (job_id,))
     audit(conn, "job", job_id, "job.dispatched", "worker", {"backend": backend["name"]})
     conn.commit()
 
     try:
         client = comfy(backend) if callable(comfy) else comfy  # adaptador por tipo de backend
-        result = client.run(
-            backend["endpoint"],
-            job["workflow_name"],
-            {
-                "trigger": persona["lora_trigger"],
-                "lora": job["lora"],
-                "prompt": job["prompt"],
-                "negative_prompt": job["negative_prompt"],
-                "seed": job["seed"],
-                "model": job["model"],
-            },
-        )
+        params = {
+            "trigger": persona["lora_trigger"],
+            "lora": job["lora"],
+            "prompt": job["prompt"],
+            "negative_prompt": job["negative_prompt"],
+            "seed": job["seed"],
+            "model": job["model"],
+        }
+        if input_name is None:
+            result = client.run(backend["endpoint"], job["workflow_name"], params)
+        else:  # solo este asset approved es válido como LoadImage mientras dura la ejecución
+            params["input_image"] = input_name
+            with approved_inputs([input_name]):
+                result = client.run(backend["endpoint"], job["workflow_name"], params)
         outputs = result.outputs
         if not outputs:
             raise RuntimeError("ComfyUI no devolvió resultados")

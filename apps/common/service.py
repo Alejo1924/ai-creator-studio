@@ -61,6 +61,39 @@ def gate_check(
     return res.allowed, "; ".join(res.reasons) or None, backend
 
 
+_RATING_ORDER = {"sfw": 0, "adult": 1}
+
+
+def check_source_asset(conn: Conn, job: dict[str, Any]) -> tuple[str | None, str | None]:
+    """I2V (req. 2 y 7.6): la imagen de entrada es un asset del propio sistema leído de la BD.
+
+    Devuelve (motivo_de_bloqueo, nombre_de_input). Sin source_asset_id -> (None, None).
+    Solo vale un asset review_status='approved', de tipo imagen, y el rating del job no
+    puede ser menor que el del job que lo generó. Falla cerrado.
+    """
+    src = job.get("source_asset_id")
+    if src is None:
+        return None, None
+    try:
+        row = conn.execute(
+            "SELECT a.id, a.kind, a.review_status, j.content_rating"
+            " FROM assets a JOIN jobs j ON j.id = a.job_id WHERE a.id = %s",
+            (str(src),),
+        ).fetchone()
+    except psycopg.errors.InvalidTextRepresentation:
+        conn.rollback()
+        row = None
+    if row is None:
+        return "asset de origen no existe", None
+    if row["review_status"] != "approved":
+        return "asset de origen no está approved", None
+    if row["kind"] != "image":
+        return "asset de origen no es una imagen", None
+    if _RATING_ORDER.get(job["content_rating"], -1) < _RATING_ORDER.get(row["content_rating"], 99):
+        return "el rating del job es menor que el del asset de origen", None
+    return None, f"{row['id']}.png"
+
+
 def create_job(
     conn: Conn, queue: JobQueue, gate: GateFn, data: dict[str, Any], actor: str = "api"
 ) -> dict[str, Any]:
@@ -69,14 +102,21 @@ def create_job(
         raise LookupError("persona no existe")
 
     allowed, reason, backend = gate_check(conn, gate, data, persona)
+    src_reason, _ = check_source_asset(conn, data)
+    if src_reason:
+        allowed, reason = False, src_reason
+    requested_src = str(data["source_asset_id"]) if data.get("source_asset_id") else None
+    # Si el origen es inválido el job queda blocked sin FK (el id pedido va al audit_log).
+    data = {**data, "source_asset_id": None if src_reason else requested_src}
 
     status = "queued" if allowed else "blocked"
     row = conn.execute(
         "INSERT INTO jobs (persona_id, type, content_rating, intended_use, prompt, negative_prompt,"
-        " seed, workflow_name, model, lora, priority, backend_id, status, error)"
+        " seed, workflow_name, model, lora, priority, backend_id, status, error,"
+        " source_asset_id)"
         " VALUES (%(persona_id)s, %(type)s, %(content_rating)s, %(intended_use)s, %(prompt)s,"
         " %(negative_prompt)s, %(seed)s, %(workflow_name)s, %(model)s, %(lora)s, %(priority)s,"
-        " %(backend_id)s, %(status)s, %(error)s) RETURNING *",
+        " %(backend_id)s, %(status)s, %(error)s, %(source_asset_id)s) RETURNING *",
         {
             **data,
             "lora": persona["lora_path"],
@@ -90,7 +130,7 @@ def create_job(
         conn, "job", row["id"], "job.created" if allowed else "job.blocked", actor,
         {"reason": reason, "backend": backend["name"] if backend else None,
          "content_rating": data["content_rating"], "seed": data["seed"],
-         "workflow_name": data["workflow_name"]},
+         "workflow_name": data["workflow_name"], "source_asset_id": requested_src},
     )
     conn.commit()
     if allowed:  # encolar solo después de confirmar la fila
