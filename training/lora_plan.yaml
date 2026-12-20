@@ -5,7 +5,12 @@ persona:
   apparent_age_min: 28            # nunca por debajo de 25
   rating: sfw
   trigger_word: pers0na_ai
-  descriptor_source: PERSONA.md   # fuente de verdad del descriptor (sección 2 y 11)
+  # Descriptor fijo vigente (MH-208, pedido del dueño: busto y caderas medios). NO usar la
+  # frase "fuller, noticeably larger bust" de PERSONA.md sec. 11 hasta que el dueño aclare.
+  fixed_descriptor: >-
+    pers0na_ai, adult woman in her late twenties, oval face, warm tan skin,
+    dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair,
+    athletic slim build, balanced proportions, medium bust, medium rounded hips
 
 dataset:
   # Hoja de referencia aprobada por el dueño (2026-12-20). Viven fuera del repo (privadas).
@@ -16,6 +21,13 @@ dataset:
   candidates: {min: 60, max: 100}   # sobregenerar por el sistema; el revisor conserva 20-30
   final_images: {min: 20, max: 30}
   generated_by_system_only: true    # variaciones con image_sfw_v1 + LoRA/descriptor, vía Gate
+  # La hoja salió de gpt-image (Figma), servicio externo: es referencia de identidad aprobada
+  # por el dueño, NO asset del sistema. Pendiente: arquitectura confirma que sirve de semilla
+  # (7.2/7.7). Las imágenes de entrenamiento deben nacer en el sistema (job + Gate + audit_log).
+  reference_is_system_asset: false
+  reference_is_owner_approved_seed: true
+  reject_if_apparent_age_below: 25
+  reject_if_resembles_real_person: true
   third_party_images: false
   face_swap: false
   human_review_per_image: true

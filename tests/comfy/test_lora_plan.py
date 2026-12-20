@@ -26,6 +26,19 @@ def test_plan_provenance_and_rules() -> None:
     assert "00_hoja_referencia.png" not in d["reference_files"]
 
 
+def test_descriptor_passes_blocklist_and_is_medium() -> None:
+    from core.compliance.blocklist import find_violations
+
+    p = _plan()
+    desc = " ".join(p["persona"]["fixed_descriptor"].split())
+    assert find_violations(desc) == []
+    assert desc.startswith("pers0na_ai,") and "medium bust" in desc
+    assert "larger bust" not in desc
+    d = p["dataset"]
+    assert d["reference_is_system_asset"] is False
+    assert d["reject_if_apparent_age_below"] >= 25 and d["reject_if_resembles_real_person"]
+
+
 def test_plan_matches_lora_config() -> None:
     p = _plan()
     cfg = yaml.safe_load((TRAINING / "lora_persona.yaml").read_text("utf-8"))
