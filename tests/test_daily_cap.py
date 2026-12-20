@@ -15,11 +15,75 @@ def _run(conn, queue, comfy):  # type: ignore[no-untyped-def]
                             stub_gate)
 
 
-def _spend(conn, persona_id: str, backend_id: str, cost: float) -> None:  # type: ignore[no-untyped-def]
+def _spend(conn, persona_id: str, backend_id: str, cost: float | None,  # type: ignore[no-untyped-def]
+           status: str = "done") -> None:
     conn.execute(
         "INSERT INTO jobs (persona_id,type,prompt,seed,workflow_name,status,backend_id,cost_usd)"
-        " VALUES (%s,'image','p',1,'txt2img_flux','done',%s,%s)", (persona_id, backend_id, cost))
+        " VALUES (%s,'image','p',1,'txt2img_flux',%s,%s,%s)",
+        (persona_id, status, backend_id, cost))
     conn.commit()
+
+
+def _post_and_run(client, conn, queue, persona_id):  # type: ignore[no-untyped-def]
+    client.post("/api/jobs", json=job_body(persona_id, seed=77))
+    comfy = MockComfyClient()
+    jid, out = _run(conn, queue, comfy)
+    return out, comfy, jid
+
+
+def test_null_cost_counts_as_conservative_estimate(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "5")
+    monkeypatch.delenv("RUNPOD_MAX_COST_PER_JOB_USD", raising=False)
+    b = add_backend(client, "rp", "runpod_pod")
+    for _ in range(10):  # 10 x 0,50 = 5,00 sin costo informado
+        _spend(conn, persona_id, str(b["id"]), None)
+    out, comfy, _ = _post_and_run(client, conn, queue, persona_id)
+    assert out == "blocked" and comfy.calls == []
+
+
+def test_estimate_uses_per_job_max(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "5")
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_JOB_USD", "3")
+    b = add_backend(client, "rp", "runpod_pod")
+    _spend(conn, persona_id, str(b["id"]), None)
+    assert _post_and_run(client, conn, queue, persona_id)[0] == "done"  # 3 < 5
+    _spend(conn, persona_id, str(b["id"]), None)  # 6 >= 5
+    assert _post_and_run(client, conn, queue, persona_id)[0] == "blocked"
+
+
+@pytest.mark.parametrize("status", ["failed", "running"])
+def test_failed_or_running_runpod_jobs_count(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch, status: str) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "5")
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_JOB_USD", "3")
+    b = add_backend(client, "rp", "runpod_pod")
+    _spend(conn, persona_id, str(b["id"]), None, status)
+    _spend(conn, persona_id, str(b["id"]), None, status)
+    out, comfy, _ = _post_and_run(client, conn, queue, persona_id)
+    assert out == "blocked" and comfy.calls == []
+
+
+def test_blocked_or_queued_jobs_do_not_count(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "5")
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_JOB_USD", "3")
+    b = add_backend(client, "rp", "runpod_pod")
+    for st in ("blocked", "queued"):
+        _spend(conn, persona_id, str(b["id"]), None, st)
+        _spend(conn, persona_id, str(b["id"]), None, st)
+    assert _post_and_run(client, conn, queue, persona_id)[0] == "done"
+
+
+@pytest.mark.parametrize("name,type_,endpoint", [
+    ("RunPod-x", "other", "http://x"),
+    ("innocuo", "other", "https://abc-8188.proxy.RunPod.net"),
+])
+def test_runpod_detected_by_name_or_endpoint(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch, name: str, type_: str, endpoint: str) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("RUNPOD_MAX_COST_PER_DAY_USD", "5")
+    r = client.post("/api/backends", json={"name": name, "type": type_, "endpoint": endpoint,
+                                           "adult_allowed": False})
+    assert r.status_code == 201
+    _spend(conn, persona_id, str(r.json()["id"]), 5.0)
+    out, comfy, _ = _post_and_run(client, conn, queue, persona_id)
+    assert out == "blocked" and comfy.calls == []
 
 
 def test_cap_reached_blocks_runpod_job_with_zero_posts(client: TestClient, conn, queue: JobQueue, persona_id: str, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
