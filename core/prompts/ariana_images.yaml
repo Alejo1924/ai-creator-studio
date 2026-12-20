@@ -1,0 +1,30 @@
+# Plantillas de imagen de Ariana (MH-221). SOLO SFW, ropa de calle y moda. Se generan desde
+# cero con el descriptor fijo + LoRA (trigger pers0na_ai); sin face swap ni referencias de
+# terceros. Estilo del dueño: luz natural, vertical tipo celular, realismo de teléfono.
+# Todo texto pasa por el Compliance Gate. Variables: {{ ... }} (Jinja2).
+descriptor: >-
+  pers0na_ai, adult woman in her late twenties, oval face, warm tan skin,
+  dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair,
+  athletic slim build, balanced proportions, medium bust, medium rounded hips
+style: >-
+  vertical phone photo, natural window light, candid phone realism, natural skin texture,
+  relaxed natural pose, photorealistic
+negative: >-
+  cartoon, 3d render, plastic skin, deformed hands, extra fingers, blurry, text,
+  distorted face, extra limbs, cropped, low quality
+templates:
+  room_selfie:
+    positive: "{{ descriptor }}, taking a mirror selfie in a bright bedroom, wearing {{ outfit }}, {{ style }}"
+    outfits: ["a white linen shirt and light denim jeans", "a knit sweater and high-waisted trousers"]
+  room_sitting:
+    positive: "{{ descriptor }}, sitting on a bed by the window with a coffee mug, wearing {{ outfit }}, {{ style }}"
+    outfits: ["a cozy oversized sweater and jeans", "a casual cotton dress"]
+  street_walk:
+    positive: "{{ descriptor }}, walking down a city street, wearing {{ outfit }}, {{ style }}"
+    outfits: ["a light blazer, white t-shirt and tailored trousers", "a linen midi dress and sandals"]
+  outfit_check:
+    positive: "{{ descriptor }}, standing full body showing the outfit of the day, wearing {{ outfit }}, {{ style }}"
+    outfits: ["a camel coat, knit sweater, jeans and ankle boots", "a white linen dress and sunglasses"]
+  cafe_candid:
+    positive: "{{ descriptor }}, laughing candidly at a cafe table, wearing {{ outfit }}, {{ style }}"
+    outfits: ["a denim jacket over a white tee", "a striped shirt and casual skirt"]

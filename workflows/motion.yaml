@@ -13,3 +13,20 @@ templates:
   cafe_sip:
     prompt: "the person lifts a coffee cup and looks out the window, soft interior light"
     length: 49
+  # Movimientos de estilo celular (MH-221). La identidad viene de la foto aprobada.
+  phone_room_turn:
+    prompt: "vertical phone video in a bright bedroom with natural window light, the person turns naturally toward the camera and laughs softly, handheld phone realism"
+    length: 65
+  phone_try_on_twirl:
+    prompt: "vertical phone video, the person in a casual street outfit does a relaxed full twirl showing the outfit, natural daylight, handheld phone realism"
+    length: 65
+  # Bailes de tendencia GENÉRICOS descritos con palabras (no copian ningún video concreto).
+  dance_easy_groove:
+    prompt: "generic casual dance, steady relaxed beat, easy side-to-side step, arms swinging loosely, gentle hip sway, playful smile, vertical phone video, natural light"
+    length: 81
+  dance_arm_wave:
+    prompt: "generic casual dance, mid-tempo rhythm, flowing arm waves overhead, small shoulder rolls, one slow turn, relaxed natural movement, vertical phone video, daylight"
+    length: 81
+  dance_spin_step:
+    prompt: "generic casual dance, upbeat rhythm, step-touch with a clap, quarter turns, arms swaying, light hip sway, cheerful expression, vertical phone video, natural light"
+    length: 81
