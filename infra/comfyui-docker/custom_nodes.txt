@@ -1,0 +1,4 @@
+# Nodos personalizados permitidos (una URL git por línea, con commit fijado: URL@commit).
+# PROHIBIDO (sección 7.2): nodos de face swap, FaceID, InstantID, PuLID o cualquiera que use
+# rostros de terceros. infra/scripts/check_forbidden_nodes.sh lo verifica en CI.
+# Solo el LoRA propio del personaje. El nodo de watermark «AI generated» lo aporta studio-comfy.

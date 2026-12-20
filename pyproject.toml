@@ -1,10 +1,29 @@
 [tool.pytest.ini_options]
-testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q"
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
+target-version = "py312"
 
 [tool.mypy]
+python_version = "3.12"
 ignore_missing_imports = true
+explicit_package_bases = true
+namespace_packages = true
+
+# El Compliance Gate se mantiene en modo estricto (equivale a strict=true de main) solo en su paquete.
+[[tool.mypy.overrides]]
+module = ["core.compliance", "core.compliance.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_any_generics = true
+check_untyped_defs = true
+no_implicit_optional = true
+no_implicit_reexport = true
+strict_equality = true
+warn_return_any = true
+warn_unused_ignores = true
+warn_redundant_casts = true

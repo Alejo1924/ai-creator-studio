@@ -1,0 +1,46 @@
+# Config de ostris/ai-toolkit para el LoRA del personaje (Flux.1-dev).
+# Dataset: SOLO imágenes generadas por el propio sistema (ficticio, adulto aparente >= 25).
+# Prohibido incluir fotos de personas reales o de terceros.
+job: extension
+config:
+  name: persona_v1
+  process:
+    - type: sd_trainer
+      training_folder: output
+      device: cuda:0
+      trigger_word: "pers0na_ai"
+      network: {type: lora, linear: 16, linear_alpha: 16}
+      save: {dtype: float16, save_every: 250, max_step_saves_to_keep: 4}
+      datasets:
+        - folder_path: /workspace/dataset/persona_v1   # imágenes generadas por el sistema
+          caption_ext: txt
+          caption_dropout_rate: 0.05
+          resolution: [512, 768, 1024]
+      train:
+        batch_size: 1
+        steps: 2000
+        gradient_accumulation_steps: 1
+        train_unet: true
+        gradient_checkpointing: true
+        noise_scheduler: flowmatch
+        optimizer: adamw8bit
+        lr: 1.0e-4
+        dtype: bf16
+      model:
+        name_or_path: black-forest-labs/FLUX.1-dev
+        is_flux: true
+        quantize: true
+      sample:
+        sampler: flowmatch
+        sample_every: 250
+        width: 1024
+        height: 1024
+        prompts:
+          - "pers0na_ai, portrait, smiling, city street, daylight"
+          - "pers0na_ai, walking on a beach at sunset, casual clothes"
+        neg: ""
+        seed: 42
+        walk_seed: true
+        guidance_scale: 4
+        sample_steps: 20
+meta: {name: persona_v1, version: "1.0"}
