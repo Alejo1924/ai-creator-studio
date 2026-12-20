@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -13,7 +14,8 @@ from apps.common.gate import GateFn
 from apps.common.jobqueue import JobQueue
 from apps.common.notifier import Notifier, PendingAsset
 from apps.common.ports import ComfyClient, Storage, Watermarker
-from apps.common.service import Conn, gate_check
+from apps.common.service import Conn, check_source_asset, gate_check
+from core.comfy.workflows import approved_inputs
 
 log = logging.getLogger("worker")
 
@@ -33,6 +35,65 @@ def _valid_cost(value: float | None, job_id: str) -> float | None:
         log.warning("costo inválido ignorado para job %s", job_id)
         return None
     return round(value, 6)
+
+
+DEFAULT_MAX_COST_PER_DAY_USD = 5.0
+
+
+def _daily_cap(env: Any = None) -> float:
+    """RUNPOD_MAX_COST_PER_DAY_USD; si falta o es inválida, el valor por defecto (falla cerrado)."""
+    raw = (os.environ if env is None else env).get("RUNPOD_MAX_COST_PER_DAY_USD", "")
+    try:
+        cap = float(raw)
+    except ValueError:
+        return DEFAULT_MAX_COST_PER_DAY_USD
+    return cap if math.isfinite(cap) and cap >= 0 else DEFAULT_MAX_COST_PER_DAY_USD
+
+
+DEFAULT_ESTIMATE_PER_JOB_USD = 0.5
+
+
+def is_runpod(backend: dict[str, Any]) -> bool:
+    """Mismo criterio que MH-118: 'runpod' en type, name o endpoint (sin distinguir mayúsculas)."""
+    return any("runpod" in str(backend.get(k, "")).casefold() for k in ("type", "name", "endpoint"))
+
+
+def _estimate_per_job(env: Any = None) -> float:
+    """Costo conservador de un job RunPod sin costo registrado: RUNPOD_MAX_COST_PER_JOB_USD
+    (el máximo que puede costar), o 0,50 USD si falta o es inválido."""
+    raw = (os.environ if env is None else env).get("RUNPOD_MAX_COST_PER_JOB_USD", "")
+    try:
+        est = float(raw)
+    except ValueError:
+        return DEFAULT_ESTIMATE_PER_JOB_USD
+    return est if math.isfinite(est) and est > 0 else DEFAULT_ESTIMATE_PER_JOB_USD
+
+
+def _daily_cap_reason(conn: Conn, backend: dict[str, Any]) -> str | None:
+    """Tope diario de gasto en backends RunPod (día UTC). None si se puede despachar.
+
+    Cuentan los jobs ya despachados (running/done/failed, o en cola tras un intento fallido).
+    Si no tienen cost_usd (fallo, timeout, costo no informado), suman la estimación
+    conservadora: el gasto que no se puede medir no se trata como 0.
+    """
+    if not is_runpod(backend):
+        return None
+    row = conn.execute(
+        "SELECT COALESCE(SUM(COALESCE(j.cost_usd, %s)), 0) AS spent FROM jobs j"
+        " JOIN backends b ON b.id = j.backend_id"
+        " WHERE (b.type ILIKE '%%runpod%%' OR b.name ILIKE '%%runpod%%'"
+        "        OR b.endpoint ILIKE '%%runpod%%')"
+        " AND (j.created_at AT TIME ZONE 'UTC')::date = (now() AT TIME ZONE 'UTC')::date"
+        " AND (j.status IN ('running', 'done', 'failed') OR (j.status = 'queued' AND EXISTS ("
+        "      SELECT 1 FROM audit_log a WHERE a.entity = 'job' AND a.entity_id = j.id::text"
+        "      AND a.action IN ('job_retry', 'job.dispatched'))))",
+        (_estimate_per_job(),),
+    ).fetchone()
+    spent = float(row["spent"]) if row else 0.0
+    cap = _daily_cap()
+    if spent >= cap:
+        return f"tope diario de costo RunPod alcanzado ({spent:.2f} >= {cap:.2f} USD)"
+    return None
 
 
 def _notify(
@@ -78,24 +139,35 @@ def process_job(
     if job["content_rating"] == "adult" and not backend["adult_allowed"]:
         return _block(conn, job_id, "job adult en backend sin adult_allowed")
 
+    cap_reason = _daily_cap_reason(conn, backend)
+    if cap_reason:
+        return _block(conn, job_id, cap_reason)
+
+    # I2V: el origen sale de la BD (no del body) y debe ser un asset approved con rating <= job.
+    src_reason, input_name = check_source_asset(conn, job)
+    if src_reason:
+        return _block(conn, job_id, src_reason)
+
     conn.execute("UPDATE jobs SET status='running', error=NULL WHERE id=%s", (job_id,))
     audit(conn, "job", job_id, "job.dispatched", "worker", {"backend": backend["name"]})
     conn.commit()
 
     try:
         client = comfy(backend) if callable(comfy) else comfy  # adaptador por tipo de backend
-        result = client.run(
-            backend["endpoint"],
-            job["workflow_name"],
-            {
-                "trigger": persona["lora_trigger"],
-                "lora": job["lora"],
-                "prompt": job["prompt"],
-                "negative_prompt": job["negative_prompt"],
-                "seed": job["seed"],
-                "model": job["model"],
-            },
-        )
+        params = {
+            "trigger": persona["lora_trigger"],
+            "lora": job["lora"],
+            "prompt": job["prompt"],
+            "negative_prompt": job["negative_prompt"],
+            "seed": job["seed"],
+            "model": job["model"],
+        }
+        if input_name is None:
+            result = client.run(backend["endpoint"], job["workflow_name"], params)
+        else:  # solo este asset approved es válido como LoadImage mientras dura la ejecución
+            params["input_image"] = input_name
+            with approved_inputs([input_name]):
+                result = client.run(backend["endpoint"], job["workflow_name"], params)
         outputs = result.outputs
         if not outputs:
             raise RuntimeError("ComfyUI no devolvió resultados")

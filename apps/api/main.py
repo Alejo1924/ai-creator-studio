@@ -12,6 +12,7 @@ import logging
 import os
 from collections.abc import Callable, Iterator
 from typing import Any, Literal
+from uuid import UUID
 
 import psycopg
 import redis
@@ -69,6 +70,7 @@ class JobIn(BaseModel):
     workflow_name: str
     model: str | None = None
     priority: int = Field(default=5, ge=0, le=9)
+    source_asset_id: UUID | None = None  # I2V: id de un asset approved de la BD (no un archivo)
 
     @model_validator(mode="after")
     def _public_use_is_sfw(self) -> JobIn:  # sec. 7.6
