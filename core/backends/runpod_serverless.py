@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from core.backends.base import RunPodBackend
+from core.backends.cost import CostSink, JobCost, Rate, compute_cost
 from core.comfy.client import ComfyError, enforce_gate
 from core.compliance.gate import JobRequest
 
@@ -26,9 +27,15 @@ class RunPodServerlessBackend(RunPodBackend):
         client: httpx.Client | None = None,
         poll_interval: float = 2.0,
         timeout: float = 600.0,
+        rate: Rate | None = None,
+        cost_sink: CostSink | None = None,
         **kw: Any,
     ) -> None:
+        """`rate`: USD/hora equivalente del worker (USD/s * 3600), configurada por el dueño."""
         super().__init__(name, endpoint, active=active, **kw)
+        self.rate = rate or Rate()
+        self.cost_sink = cost_sink
+        self.last_cost: JobCost | None = None
         # La api_key solo vive en los headers del cliente httpx; no se guarda como atributo.
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = client or httpx.Client(
@@ -55,6 +62,14 @@ class RunPodServerlessBackend(RunPodBackend):
             st = body.get("status")
             if st == "COMPLETED":
                 imgs = body.get("output", {}).get("images", [])
+                # executionTime (ms) lo informa RunPod en /status; sin él, tiempo medido.
+                ms = body.get("executionTime")
+                secs = ms / 1000.0 if isinstance(ms, (int, float)) else (
+                    time.monotonic() - (deadline - self.timeout)
+                )
+                self.last_cost = compute_cost(self.name, self.type, secs, self.rate)
+                if self.cost_sink:
+                    self.cost_sink(self.last_cost)
                 return body, [base64.b64decode(i["data"]) for i in imgs]
             if st in ("FAILED", "CANCELLED", "TIMED_OUT"):
                 raise ComfyError(f"serverless {st}: {job_id}")
