@@ -21,9 +21,25 @@ def test_plan_provenance_and_rules() -> None:
     assert d["human_review_per_image"] is True and d["never_publishable"] is True
     assert p["training"]["requires_owner_approval"] is True
     assert d["target_dir"].startswith("/workspace/dataset/") and ".." not in d["target_dir"]
-    assert d["reference_dir"].startswith("/data/proyectos/ai-creator-studio/persona/")
-    assert all(f.endswith(".png") and "/" not in f for f in d["reference_files"])
-    assert "00_hoja_referencia.png" not in d["reference_files"]
+    sheet = p["reference_sheet"]
+    assert sheet["use"] == "visual_spec_only"
+    assert sheet["in_training"] is False and sheet["as_workflow_input"] is False
+    assert all(f.endswith(".png") and "/" not in f for f in sheet["files"])
+    # la hoja externa (gpt-image/Figma) no puede figurar como input del dataset
+    blob = yaml.safe_dump(d)
+    assert not any(f in blob for f in sheet["files"])
+    assert "reference_files" not in d and "reference_dir" not in d
+    assert "seed" not in blob.lower()
+
+
+def test_reference_sheet_not_used_by_any_workflow_or_training_config() -> None:
+    sheet = _plan()["reference_sheet"]["files"]
+    root = TRAINING.parent
+    paths = [TRAINING / "lora_persona.yaml", *sorted((root / "workflows").glob("*"))]
+    for path in paths:
+        text = path.read_text("utf-8")
+        assert not any(f in text for f in sheet), path.name
+        assert "persona/referencias" not in text, path.name
 
 
 def test_descriptor_passes_blocklist_and_is_medium() -> None:
@@ -35,7 +51,6 @@ def test_descriptor_passes_blocklist_and_is_medium() -> None:
     assert desc.startswith("pers0na_ai,") and "medium bust" in desc
     assert "larger bust" not in desc
     d = p["dataset"]
-    assert d["reference_is_system_asset"] is False
     assert d["reject_if_apparent_age_below"] >= 25 and d["reject_if_resembles_real_person"]
 
 
@@ -55,6 +70,6 @@ def test_cost_estimate_only_uses_verified_rates_and_flags_the_rest() -> None:
     low = c["usd_per_hour_4090"]["low"] * c["training_hours"]["low"]
     high = c["usd_per_hour_4090"]["high"] * c["training_hours"]["high"]
     vol = c["volume_gb"] * c["usd_per_gb_month"]["value"] * c["volume_months"]
-    assert 2.4 <= low <= 2.5 and 3.5 <= high <= 3.6  # ≈ $2,5-3,6 como en PERSONA.md
-    assert round(vol, 2) == 3.5
+    assert 3.1 <= low <= 3.2 and 3.5 <= high <= 3.6  # 0,89 USD/h × 3,5-4 h
+    assert round(vol, 2) == 4.5  # 50 GB × 0,09 USD/GB/mes (mensual)
     assert high + vol < c["reserve_usd"]
