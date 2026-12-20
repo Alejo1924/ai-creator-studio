@@ -1,0 +1,13 @@
+# Plantilla SFW (SPEC sec. 8). Solo contenido neutro; el Compliance Gate la evalúa igualmente.
+template: >
+  {{ trigger }}, {{ action }} at {{ location }} during {{ time_of_day }},
+  wearing {{ outfit }}, candid expression, shallow depth of field,
+  shot on iPhone, natural colors, photorealistic
+negative: >
+  cartoon, 3d render, plastic skin, deformed hands, extra fingers,
+  blurry, watermark, text
+variables:
+  location: ["a beach café in Montañita", "Malecón 2000 in Guayaquil", "a rooftop in Quito"]
+  time_of_day: ["golden hour", "morning", "sunset"]
+  outfit: ["white linen dress", "casual jeans and crop jacket", "summer sundress"]
+  action: ["sitting and holding an iced coffee", "walking", "laughing with friends"]

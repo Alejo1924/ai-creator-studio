@@ -1,0 +1,7 @@
+# Plantilla SFW para Wan I2V (SPEC sec. 8).
+template: >
+  {{ motion }}, slight handheld camera motion, natural lighting, realistic motion
+negative: >
+  blurry, watermark, text, distorted face, flicker
+variables:
+  motion: ["she turns toward the camera and smiles", "hair moving in the breeze as she walks"]
