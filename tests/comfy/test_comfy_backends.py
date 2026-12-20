@@ -159,8 +159,6 @@ def test_submit_rejects_faceswap_without_http() -> None:
         lambda w: w.update(
             {"33": {"class_type": "LoadImage", "inputs": {"image": "foto_de_tercero.png"}}}
         ),
-        lambda w: w.update({"34": {"class_type": "WanImageToVideo", "inputs": {}}}),
-        lambda w: w.update({"35": {"class_type": "CLIPVisionEncode", "inputs": {}}}),
     ],
 )
 def test_invalid_watermark_or_nodes_rejected_without_http(mutate: Any) -> None:

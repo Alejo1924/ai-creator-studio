@@ -4,6 +4,9 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +31,28 @@ ALLOWED_CLASSES = frozenset(
     }
 )
 _NAME_RE = re.compile(r"^[a-z0-9_]+$")
+
+# I2V (MH-133): estos nodos solo valen si toda imagen de entrada (LoadImage) es un asset
+# aprobado del propio sistema declarado por el worker con `approved_inputs(...)` (req. 2).
+I2V_CLASSES = frozenset({"LoadImage", "CLIPVisionLoader", "CLIPVisionEncode", "WanImageToVideo"})
+INPUT_IMAGE_RE = re.compile(r"^[a-z0-9_-]+\.png$")
+_APPROVED: ContextVar[frozenset[str]] = ContextVar("approved_inputs", default=frozenset())
+
+
+def check_input_name(name: Any) -> str:
+    if not isinstance(name, str) or not INPUT_IMAGE_RE.fullmatch(name):
+        raise WorkflowError("input_image inválida: debe cumplir ^[a-z0-9_-]+\\.png$")
+    return name
+
+
+@contextmanager
+def approved_inputs(names: Iterable[str]) -> Iterator[None]:
+    """El worker declara las imágenes de assets approved del sistema (review_status='approved')."""
+    token = _APPROVED.set(frozenset(check_input_name(n) for n in names))
+    try:
+        yield
+    finally:
+        _APPROVED.reset(token)
 
 
 class WorkflowError(ValueError):
@@ -61,9 +86,15 @@ def validate_workflow(wf: dict[str, Any]) -> None:
     forbidden = find_forbidden_nodes(wf)
     if forbidden:
         raise WorkflowError("; ".join(forbidden))
+    approved = _APPROVED.get()
     for node in wf.values():
-        if node["class_type"] not in ALLOWED_CLASSES:
-            raise WorkflowError(f"nodo no permitido: {node['class_type']}")
+        cls = node["class_type"]
+        if cls not in ALLOWED_CLASSES and cls not in I2V_CLASSES:
+            raise WorkflowError(f"nodo no permitido: {cls}")
+        if cls == "LoadImage":
+            name = check_input_name(node.get("inputs", {}).get("image"))
+            if name not in approved:
+                raise WorkflowError("input_image no es un asset aprobado del sistema")
     wm_ids = [i for i, n in wf.items() if n["class_type"] == WATERMARK_CLASS]
     if not wm_ids:
         raise WorkflowError("el workflow debe incluir el nodo de watermark 'AI generated'")
