@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Solo desarrollo: reglas de aprobación con datos de ejemplo</title>
+</head>
+<body>
+<!-- Página de desarrollo. NO se sirve en producción y NO llama a la API: solo muestra qué
+     devuelve PanelLogic para assets de ejemplo (texto neutro). -->
+<h1>Solo desarrollo</h1>
+<ul id="out"></ul>
+<script src="../static/panel-logic.js"></script>
+<script>
+var samples = [
+  { id: "a-001", review_status: "pending", watermark_applied: true, content_rating: "sfw" },
+  { id: "a-002", review_status: "pending", watermark_applied: false, content_rating: "sfw" },
+  { id: "a-003", review_status: "pending", watermark_applied: true, content_rating: "adult", intended_use: "profile_photo" }
+];
+var out = document.getElementById("out");
+samples.forEach(function (a) {
+  var li = document.createElement("li");
+  var b = PanelLogic.approveBlockers(a, true);
+  li.textContent = a.id + ": " + (b.length ? "bloqueado — " + b.join(" | ") : "se puede aprobar");
+  out.appendChild(li);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de aprobación · AI Creator Studio</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <h1>Panel de aprobación</h1>
+</header>
+<main class="layout">
+  <section aria-labelledby="pend-h" class="list-pane">
+    <h2 id="pend-h">Pendientes <span id="count" class="badge">0</span></h2>
+    <noscript><p>Este panel necesita JavaScript para revisar assets.</p></noscript>
+    <ul id="pending" class="pending" role="listbox" aria-label="Assets pendientes"></ul>
+    <p id="empty" class="muted" hidden>No hay assets pendientes.</p>
+  </section>
+
+  <section aria-labelledby="det-h" class="detail-pane">
+    <h2 id="det-h">Vista previa y revisión</h2>
+    <p id="no-sel" class="muted">Selecciona un asset de la lista.</p>
+    <article id="detail" hidden>
+      <div class="preview" id="preview"></div>
+      <dl class="meta" id="meta"></dl>
+
+      <div id="blockers" class="alert" role="alert" hidden></div>
+
+      <form id="review-form" novalidate>
+        <fieldset>
+          <legend>Revisión humana (obligatoria)</legend>
+          <label class="check">
+            <input type="checkbox" id="adult-check">
+            Confirmo que el personaje se ve claramente adulto. Si parece menor de edad, debo rechazar.
+          </label>
+          <label for="notes">Notas del revisor</label>
+          <textarea id="notes" rows="3" maxlength="1000"></textarea>
+          <p class="hint" id="notes-hint">Las notas son obligatorias al rechazar.</p>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="approve" class="btn ok" disabled>Aprobar</button>
+          <button type="button" id="reject" class="btn bad">Rechazar</button>
+        </div>
+        <p id="status" class="muted" role="status" aria-live="polite"></p>
+      </form>
+    </article>
+  </section>
+</main>
+<script src="panel-logic.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>
