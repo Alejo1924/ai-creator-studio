@@ -1,0 +1,7 @@
+# Network volume de RunPod montado en /runpod-volume
+studio:
+  base_path: /runpod-volume/models
+  checkpoints: checkpoints
+  loras: loras
+  vae: vae
+  upscale_models: upscale_models
