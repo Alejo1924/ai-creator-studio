@@ -1,0 +1,40 @@
+# Plan del LoRA persona_v1 (MH-219). Solo plan y costos: NO se entrena ni se gasta sin
+# aprobación del dueño. Texto neutro y SFW. Complementa DATASET.md y lora_persona.yaml.
+persona:
+  fictional: true
+  apparent_age_min: 28            # nunca por debajo de 25
+  rating: sfw
+  trigger_word: pers0na_ai
+  descriptor_source: PERSONA.md   # fuente de verdad del descriptor (sección 2 y 11)
+
+dataset:
+  # Hoja de referencia aprobada por el dueño (2026-12-20). Viven fuera del repo (privadas).
+  reference_dir: /data/proyectos/ai-creator-studio/persona/referencias
+  reference_files: [01_frente.png, 02_perfil.png, 03_tres_cuartos.png, 04_espalda.png]
+  excluded_files: [00_hoja_referencia.png]   # montaje de 4096x1536: no se entrena con el collage
+  target_dir: /workspace/dataset/persona_v1
+  candidates: {min: 60, max: 100}   # sobregenerar por el sistema; el revisor conserva 20-30
+  final_images: {min: 20, max: 30}
+  generated_by_system_only: true    # variaciones con image_sfw_v1 + LoRA/descriptor, vía Gate
+  third_party_images: false
+  face_swap: false
+  human_review_per_image: true
+  never_publishable: true           # copias de entrenamiento: jamás pasan a approved/
+  captions: "pers0na_ai, <descriptor fijo>, <plano, ángulo, luz, ropa>"
+
+training:
+  tool: ostris/ai-toolkit
+  config: training/lora_persona.yaml
+  gpu: RTX 4090 24 GB (RunPod pod por horas, adult_allowed=false)
+  steps: 2000
+  requires_owner_approval: true
+
+costs:
+  # verified=true: precio leído en fuentes públicas el 2026-12-20 (ver PERSONA.md sección 9);
+  # confirmar en la página oficial antes de pagar. verified=false: estimación propia.
+  usd_per_hour_4090: {low: 0.69, high: 0.89, verified: true, source: "runpod.io/pricing (Secure)"}
+  training_hours: {low: 3.5, high: 4.0, verified: false, note: "1,5-2,5 h de 2000 pasos + 1-1,5 h de instalación y pruebas"}
+  volume_gb: 50
+  usd_per_gb_month: {value: 0.07, verified: true}
+  volume_months: 1
+  reserve_usd: 15                  # tope sugerido por reintentos; decide el dueño
