@@ -10,6 +10,7 @@ on:
       comfyui_ref:
         description: "Tag o commit de ComfyUI a fijar (debe incluir WanImageToVideo, CreateVideo y SaveVideo)"
         required: true
+        default: "v0.49.0"
 
 permissions:
   contents: read
@@ -39,5 +40,8 @@ jobs:
             --build-arg COMFYUI_REF="${{ inputs.comfyui_ref }}" \
             -f infra/comfyui-docker/Dockerfile \
             -t "$img" .
+          # Prueba de humo: ComfyUI carga todos los nodos (incluido el de watermark) en CPU y sale.
+          # Si falla, no se publica.
+          docker run --rm "$img" python main.py --cpu --quick-test-for-ci
           docker push "$img"
           echo "Imagen publicada: $img" >> "$GITHUB_STEP_SUMMARY"
