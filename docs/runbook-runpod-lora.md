@@ -75,9 +75,16 @@ python run.py `
 ```
 - Vigilar el tiempo: si el estimado del libro llega al `allowance`, el pod se termina; se conserva
   el último checkpoint (bajarlo antes). Al acabar: `hash_file(<lora>.safetensors)`.
-- **audit_log (7.7):** registrar `dataset_hash`, `lora_hash`, pasos, backend, pod_id y costo. El
-  evento/endpoint para escribirlo lo debe confirmar studio-backend (**aún no construido**); mientras
-  tanto anótalo en la tarjeta MH-219. Criterio de aceptación: muestras coherentes aprobadas por el dueño.
+- **audit_log (7.7):** al terminar C2 (o la sesión única) se inserta con el helper existente de
+  studio-backend, sin endpoint ni migración (solo inserción por trigger):
+  `apps.common.db.audit(conn, "lora_training", <pod_id o id de entrenamiento>, "lora.train", <actor>, payload)`
+  con `payload = {dataset_hash, lora_hash, steps, backend, pod_id, cost_usd}` (SHA-256 de
+  `core/comfy/hashing.py`). Lo ejecuta quien tenga acceso a la BD (Coulson, desde el servidor);
+  si se prefiere un endpoint POST interno, pedirlo a studio-backend en la tarjeta.
+- **Costo de pods fuera del worker:** queda en el libro `core/backends/ledger.py` más el evento
+  de audit_log anterior (trazado e inmutable). No hay tabla propia (sería una migración aditiva
+  que solo crea backend si arquitectura la pide). Los topes 3/job y 5/día no se tocan.
+- Criterio de aceptación: muestras coherentes aprobadas por el dueño.
 
 ## Tramo D — clip I2V de 3-5 s desde un asset aprobado (cap 1,0)
 - Solo desde un asset `approved` del sistema (`run_i2v`: regex + approved_inputs; sale a `pending/`
