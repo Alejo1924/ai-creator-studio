@@ -43,7 +43,12 @@ python -m core.backends.ledger record A 1.62 `
 ```
 - `allowance` = mínimo de: cap del tramo − lo gastado, 15 − total, 5 − hoy, 3 por job. Si es **0, el
   tramo no arranca**. Ese valor es el `hard_cap_usd` del pod (`run_pod_with_cap(..., hard_cap_usd=x,
-  ceiling_usd=x)`: sin `ceiling_usd` explícito el tope sigue en 0,50).
+  ceiling_usd=x, ledger=SpendLedger(ledger_path()), tramo="A")`). Sin `ceiling_usd` el tope sigue
+  en 0,50; con `ceiling_usd` > 0,50 el código exige `ledger` y `tramo` y lanza `LedgerError` si el
+  margen es ≤ 0 o `hard_cap_usd` lo excede (antes de crear el pod).
+- El libro vive en una ruta **absoluta**: variable `RUNPOD_SPEND_LEDGER` (por defecto
+  `runpod_spend.jsonl` en la raíz del repo, sin depender del directorio actual). Un tramo posterior
+  a A falla si el libro falta o está vacío. El CLI `allowance` sale con código ≠ 0 si el margen es ≤ 0.
 - `run_pod_with_cap` detiene y **termina el pod** al alcanzar el tope (estimado = USD/h × tiempo,
   con 1,34 USD/h conservador hasta que RunPod informe el costo). Contrastar siempre con la consola.
 

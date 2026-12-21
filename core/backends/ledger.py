@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -28,14 +31,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tramo", nargs="?")
     p.add_argument("usd", nargs="?", type=float)
     p.add_argument("--pod", default="")
-    p.add_argument("--ledger", default="runpod_spend.jsonl")
+    p.add_argument("--ledger", default=None, help=f"ruta absoluta; por defecto {LEDGER_ENV}")
     a = p.parse_args(argv)
-    lg, today = SpendLedger(a.ledger), date.today()
+    lg, today = SpendLedger(a.ledger or ledger_path()), date.today()
     if a.cmd == "status":
         print(json.dumps({"total": lg.spent_total(), "today": lg.spent_day(today),
                           "total_cap": lg.total_cap, "daily_cap": lg.daily_cap}))
     elif a.cmd == "allowance" and a.tramo:
-        print(lg.allowance(a.tramo, today))
+        try:
+            print(require_allowance(lg, a.tramo, today, 1e-9))
+        except LedgerError as e:  # exit != 0: el tramo no puede arrancar
+            print(f"BLOQUEADO: {e}", file=sys.stderr)
+            return 1
     elif a.cmd == "record" and a.tramo and a.usd is not None:
         lg.record(a.tramo, a.usd, today, a.pod)
         print(json.dumps({"total": lg.spent_total()}))
@@ -46,6 +53,37 @@ def main(argv: list[str] | None = None) -> int:
 
 class LedgerError(RuntimeError):
     pass
+
+
+LEDGER_ENV = "RUNPOD_SPEND_LEDGER"
+# Tramos que pueden arrancar con el libro vacío; los demás exigen gasto previo registrado.
+FIRST_TRAMOS = frozenset({"paso1", "A"})
+
+
+def ledger_path(env: Mapping[str, str] | None = None) -> Path:
+    """Ruta ABSOLUTA y fija del libro: RUNPOD_SPEND_LEDGER (debe ser absoluta) o, si no está, el
+    archivo `runpod_spend.jsonl` en la raíz del repo (independiente del directorio de trabajo)."""
+    raw = ((env if env is not None else os.environ).get(LEDGER_ENV) or "").strip()
+    if raw:
+        p = Path(raw)
+        if not p.is_absolute():
+            raise LedgerError(f"{LEDGER_ENV} debe ser una ruta absoluta")
+        return p
+    return Path(__file__).resolve().parents[2] / "runpod_spend.jsonl"
+
+
+def require_allowance(ledger: SpendLedger, tramo: str, day: date, hard_cap_usd: float) -> float:
+    """Guarda previa a gastar: LedgerError si el tramo no tiene margen o el tope pedido lo excede.
+
+    Los tramos posteriores a A fallan si el libro falta o está vacío (no se puede saber lo gastado)."""
+    if tramo not in FIRST_TRAMOS and not ledger.entries():
+        raise LedgerError("libro de gasto ausente o vacío: un tramo posterior a A no puede arrancar")
+    allowed = ledger.allowance(tramo, day)
+    if allowed <= 0:
+        raise LedgerError(f"el tramo {tramo} no tiene margen de gasto (allowance={allowed})")
+    if hard_cap_usd > allowed + 1e-9:
+        raise LedgerError(f"hard_cap {hard_cap_usd} supera el margen permitido {allowed}")
+    return allowed
 
 
 @dataclass(frozen=True)

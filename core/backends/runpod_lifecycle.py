@@ -11,9 +11,12 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 import httpx
+
+from core.backends.ledger import SpendLedger, require_allowance
 
 BASE_URL = "https://api.runpod.io/v2"
 GPU_4090 = "NVIDIA GeForce RTX 4090"
@@ -112,6 +115,8 @@ def run_pod_with_cap(
     work: Callable[[str, float], Any],
     hard_cap_usd: float = HARD_CAP_USD,
     ceiling_usd: float = HARD_CAP_USD,
+    ledger: SpendLedger | None = None,
+    tramo: str = "",
     poll_s: float = 5.0,
     boot_timeout_s: float = MAX_COST_WAIT_S,
     clock: Callable[[], float] = time.monotonic,
@@ -128,6 +133,11 @@ def run_pod_with_cap(
     # explícitamente, y solo con el permiso calculado por SpendLedger.allowance().
     if not 0 < hard_cap_usd <= ceiling_usd:
         raise ValueError(f"el tope duro debe estar en (0, {ceiling_usd}] USD")
+    if ceiling_usd > HARD_CAP_USD:
+        # Por encima del Paso 1 el código consulta el libro: sin libro/tramo o sin margen, no hay pod.
+        if ledger is None or not tramo:
+            raise ValueError("un tope > 0,50 USD exige `ledger` y `tramo`")
+        require_allowance(ledger, tramo, date.today(), hard_cap_usd)
     rep = Step1Report()
     start = clock()
     # Hasta que RunPod informe el costo real se usa una tarifa conservadora (nunca 0).
