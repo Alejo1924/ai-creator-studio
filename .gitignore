@@ -22,6 +22,8 @@ outputs/
 generated/
 assets/
 dataset/
+step1_out/
+step1_*.png
 *.mp4
 *.mov
 *.webm
