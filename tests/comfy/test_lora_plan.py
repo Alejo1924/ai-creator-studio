@@ -35,7 +35,8 @@ def test_plan_provenance_and_rules() -> None:
 def test_reference_sheet_not_used_by_any_workflow_or_training_config() -> None:
     sheet = _plan()["reference_sheet"]["files"]
     root = TRAINING.parent
-    paths = [TRAINING / "lora_persona.yaml", *sorted((root / "workflows").glob("*"))]
+    paths = [TRAINING / "lora_persona.yaml", *sorted(f for f in (root / "workflows").rglob("*") if f.is_file()
+                                              and f.suffix in {".json", ".yaml", ".py"})]
     for path in paths:
         text = path.read_text("utf-8")
         assert not any(f in text for f in sheet), path.name
