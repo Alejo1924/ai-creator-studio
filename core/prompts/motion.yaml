@@ -1,0 +1,9 @@
+# Plantilla SFW para Wan I2V (SPEC sec. 8), mismo esquema que lifestyle.yaml.
+name: motion
+content_rating: sfw
+positive: >-
+  {{ motion }}, slight handheld camera motion, natural lighting, realistic motion
+negative: >-
+  blurry, watermark, text, distorted face, flicker
+variables:
+  motion: ["she turns toward the camera and smiles", "hair moving in the breeze as she walks"]
