@@ -35,6 +35,25 @@ def test_refuses_approved_output(tmp_path):
         build_reel(tmp_path / "approved")
 
 
+def test_natural_filter_does_not_touch_face():
+    from tools.demo_reel import build_natural_filter
+    f = build_natural_filter(5.0, 0)
+    for banned in ("blur", "smooth", "gblur", "unsharp", "hue", "curves", "lut", "deshake"):
+        assert banned not in f
+    assert "zoompan" in f and "noise" in f and "Demostración IA" in f
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("style", ["natural", "classic"])
+def test_styles_are_marked(tmp_path, style):
+    refs = tmp_path / "referencias"
+    refs.mkdir()
+    for i, c in enumerate(["red", "blue"]):
+        _png(refs / f"r{i}.png", c)
+    out = build_reel(tmp_path, "x.mp4", style)
+    assert has_watermark(out) and 10 <= probe_duration(out) <= 20
+
+
 @needs_ffmpeg
 def test_reel_is_vertical_marked_and_in_demo(tmp_path):
     refs = tmp_path / "referencias"
@@ -43,7 +62,7 @@ def test_reel_is_vertical_marked_and_in_demo(tmp_path):
         _png(refs / f"r{i}.png", c)
     (refs / "nota.txt").write_text("no es imagen")
     assert main(["--persona-dir", str(tmp_path)]) == 0
-    out = tmp_path / "demo" / "demo_reel.mp4"
+    out = tmp_path / "demo" / "demo_reel_natural.mp4"
     assert out.is_file() and has_watermark(out)
     assert 10 <= probe_duration(out) <= 20
     size = subprocess.run(

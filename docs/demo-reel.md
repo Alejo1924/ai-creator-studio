@@ -15,4 +15,11 @@ python tools/demo_reel.py `
   --persona-dir /data/proyectos/ai-creator-studio/persona
 ```
 
+Estilos (`--style`): `natural` (por defecto → `demo_reel_natural.mp4`) usa la foto tal cual,
+sin suavizar ni retocar el rostro: cámara virtual con zoom lento, respiración y deriva mínima,
+grano fino y color casi sin tocar. `classic` → `demo_reel.mp4`.
+**Límite honesto:** sin mapa de profundidad no hay parallax 2.5D real; es movimiento de cámara
+sobre una foto fija y puede seguir leyéndose como «foto animada». El movimiento realista del
+personaje depende del I2V (Wan en RunPod). El render natural es lento (CPU, ~minutos).
+
 Sin `--persona-dir` usa esa misma ruta por defecto. Tests: `pytest tests/media/test_demo_reel.py`.
