@@ -15,7 +15,8 @@ provenance:
 # reconocibles como la misma persona. La referencia es siempre un asset propio aprobado.
 identity:
   reference_image_id: 01
-  fixed_descriptor: "adult woman, late twenties, oval face, green eyes, long wavy chestnut hair, athletic slim build, balanced proportions, medium bust, medium rounded hips"
+  # Idéntico a core/prompts/persona_descriptor.yaml (sin el trigger: los captions lo anteponen).
+  fixed_descriptor: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic slim build, balanced proportions, medium bust, medium rounded hips"
   reference_is_system_asset: true
 review:
   human_reviewer_required: true

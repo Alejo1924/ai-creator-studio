@@ -26,13 +26,10 @@ from core.backends.factory import build_runpod_backend
 from core.backends.runpod_lifecycle import HARD_CAP_USD, RunPodApi, run_pod_with_cap
 from core.comfy import load_workflow
 from core.compliance.gate import JobRequest
+from core.prompts.persona_descriptor import FULL_DESCRIPTOR
 
 # Descriptor fijo vigente (MH-208 / PERSONA.md): adulta, SFW. Una sola escena neutra.
-DESCRIPTOR = (
-    "pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, "
-    "dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, "
-    "athletic slim build, balanced proportions, medium bust, medium rounded hips"
-)
+DESCRIPTOR = FULL_DESCRIPTOR  # fuente única: core/prompts/persona_descriptor.yaml
 SCENE = "standing at a sunny cafe terrace, wearing a white linen shirt and jeans, candid smile"
 PROMPT = f"{DESCRIPTOR}, {SCENE}, natural light, photorealistic"
 JOB = JobRequest("sfw", PROMPT, apparent_age_min=28)

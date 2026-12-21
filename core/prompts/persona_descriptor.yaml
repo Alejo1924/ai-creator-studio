@@ -1,0 +1,9 @@
+# ÚNICA fuente del descriptor fijo de Ariana (MH-208/MH-219). Adulta aparente 28-30 (>= 25), SFW.
+# Los demás archivos (lifestyle.yaml, dataset_plan.yaml, lora_plan.yaml, ariana_images.yaml,
+# lora_persona.yaml, step1.py) deben coincidir con este; un test falla si alguna copia difiere.
+# Cambiarlo exige revisión de compliance (req. 7.1: rasgos claramente adultos).
+trigger: pers0na_ai
+descriptor: >-
+  adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes,
+  small mole under left eye, long wavy dark chestnut hair, athletic slim build,
+  balanced proportions, medium bust, medium rounded hips

@@ -36,8 +36,9 @@ config:
         width: 1024
         height: 1024
         prompts:
-          - "pers0na_ai, portrait, smiling, city street, daylight"
-          - "pers0na_ai, walking on a beach at sunset, casual clothes"
+          # Descriptor idéntico a core/prompts/persona_descriptor.yaml (lo exige un test).
+          - "pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic slim build, balanced proportions, medium bust, medium rounded hips, portrait, smiling, city street, daylight"
+          - "pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic slim build, balanced proportions, medium bust, medium rounded hips, walking on a beach at sunset, casual clothes"
         neg: ""
         seed: 42
         walk_seed: true
