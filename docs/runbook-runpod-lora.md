@@ -53,6 +53,10 @@ python -m core.backends.ledger record A 1.62 `
   con 1,34 USD/h conservador hasta que RunPod informe el costo). Contrastar siempre con la consola.
 
 ## Tramo A — dataset en el sistema (cap 2,0; ≈ 0,9-1,5 [E], 1-1,5 h)
+- **Imagen y modelo (decisión: opción a):** imagen base `infra/comfyui-docker` SIN modelos (no hay
+  imagen con FLUX publicada) + network volume con `flux1-dev.safetensors` (gated en HF; lo descarga
+  el dueño al volume, en `/runpod-volume/models`). Es el mismo volume que A y C ya necesitan, así que
+  no se hornea nada en la imagen. Antes de A, comprobar que el volume tiene el modelo.
 - Pod 4090 con ComfyUI + FLUX.1-dev (`image_sfw_v1`, con marca «AI generated»). Tarifa 0,89 USD/h
   [V, runpod.io/pricing 2026-12-20], facturación por segundo [V, docs.runpod.io/pods/pricing].
 - 60-100 candidatas por **jobs del sistema** (prompt de `core/prompts`/descriptor fijo → Compliance
