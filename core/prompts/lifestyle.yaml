@@ -1,0 +1,21 @@
+# Plantilla de prompt lifestyle SFW del personaje (MH-208). Solo SFW; adulta aparente 28-30 (>= 25).
+# El descriptor fijo va idéntico en cada prompt y caption; el prompt pasa siempre por find_violations.
+# El watermark «AI generated» lo añade el workflow (image_sfw_v1); nunca se pide en el prompt.
+name: lifestyle
+content_rating: sfw
+fixed_descriptor: >-
+  pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes,
+  small mole under left eye, long wavy dark chestnut hair, athletic slim build,
+  balanced proportions, medium bust, medium rounded hips
+positive: >-
+  {{ fixed_descriptor }},
+  {{ action }} at {{ location }} during {{ time_of_day }}, wearing {{ outfit }},
+  candid expression, shallow depth of field, shot on iPhone, natural colors, photorealistic
+negative: >-
+  cartoon, 3d render, plastic skin, deformed hands, extra fingers, blurry, watermark, text,
+  airbrushed skin, distorted face, asymmetrical eyes, extra limbs, cropped, low quality, oversaturated
+variables:
+  action: [sitting with an iced coffee, walking, reading a book, laughing]
+  location: [a beach café in Montañita, Malecón 2000 in Guayaquil, Quito old town, a rooftop café]
+  time_of_day: [golden hour, soft daylight, overcast morning]
+  outfit: [a white linen dress, a knit sweater and jeans, a light blazer and white shirt]
