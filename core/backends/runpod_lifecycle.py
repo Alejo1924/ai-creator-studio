@@ -111,6 +111,7 @@ def run_pod_with_cap(
     image: str,
     work: Callable[[str, float], Any],
     hard_cap_usd: float = HARD_CAP_USD,
+    ceiling_usd: float = HARD_CAP_USD,
     poll_s: float = 5.0,
     boot_timeout_s: float = MAX_COST_WAIT_S,
     clock: Callable[[], float] = time.monotonic,
@@ -123,8 +124,10 @@ def run_pod_with_cap(
     el tiempo restante se pasa a
     `work` como timeout para que no pueda sobrepasar el tope.
     """
-    if not 0 < hard_cap_usd <= HARD_CAP_USD:
-        raise ValueError(f"el tope duro del Paso 1 debe estar en (0, {HARD_CAP_USD}] USD")
+    # El Paso 1 no admite más de 0,50. Los tramos posteriores deben subir `ceiling_usd`
+    # explícitamente, y solo con el permiso calculado por SpendLedger.allowance().
+    if not 0 < hard_cap_usd <= ceiling_usd:
+        raise ValueError(f"el tope duro debe estar en (0, {ceiling_usd}] USD")
     rep = Step1Report()
     start = clock()
     # Hasta que RunPod informe el costo real se usa una tarifa conservadora (nunca 0).

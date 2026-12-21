@@ -125,6 +125,15 @@ def test_cap_above_step1_limit_rejected_before_any_call() -> None:
     assert f.log == []
 
 
+def test_higher_cap_needs_explicit_ceiling() -> None:
+    f = Fake(["RUNNING"])
+    with pytest.raises(ValueError):
+        _run(f, lambda *_: None, hard_cap_usd=2.5)  # sin ceiling explícito: no sube
+    assert f.log == []
+    rep = _run(f, lambda *_: "ok", hard_cap_usd=2.5, ceiling_usd=2.5)
+    assert rep.result == "ok" and rep.terminated
+
+
 def test_empty_key_rejected_and_repr_hides_it() -> None:
     with pytest.raises(ValueError):
         RunPodApi("")
