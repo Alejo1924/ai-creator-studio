@@ -8,9 +8,8 @@ on:
         description: "Tag de la imagen (p. ej. 1.0.0)"
         required: true
       comfyui_ref:
-        description: "Tag o commit de ComfyUI a fijar"
+        description: "Tag o commit de ComfyUI a fijar (debe incluir WanImageToVideo, CreateVideo y SaveVideo)"
         required: true
-        default: "master"
 
 permissions:
   contents: read
@@ -23,6 +22,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Guarda sección 7.2 (sin face swap)
         run: bash infra/scripts/check_forbidden_nodes.sh
+      - name: Exigir nodo de watermark (7.3)
+        run: test -f workflows/comfy_nodes/ai_generated_watermark/__init__.py
       - name: Liberar disco del runner
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
       - uses: docker/login-action@v3
@@ -36,6 +37,7 @@ jobs:
           img="ghcr.io/${owner}/acs-comfyui:${{ inputs.tag }}"
           docker build \
             --build-arg COMFYUI_REF="${{ inputs.comfyui_ref }}" \
-            -t "$img" infra/comfyui-docker
+            -f infra/comfyui-docker/Dockerfile \
+            -t "$img" .
           docker push "$img"
           echo "Imagen publicada: $img" >> "$GITHUB_STEP_SUMMARY"

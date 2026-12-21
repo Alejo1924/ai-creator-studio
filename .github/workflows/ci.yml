@@ -60,4 +60,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f infra/docker/app.Dockerfile -t acs-app:ci .
-      - run: docker build -f infra/comfyui-docker/Dockerfile -t acs-comfyui:ci infra/comfyui-docker
+      # Solo cuando exista el nodo de watermark (studio-comfy); la publicación lo exige siempre.
+      - if: hashFiles('workflows/comfy_nodes/ai_generated_watermark/**') != ''
+        run: docker build -f infra/comfyui-docker/Dockerfile -t acs-comfyui:ci .
