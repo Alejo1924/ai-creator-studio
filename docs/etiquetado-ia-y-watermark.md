@@ -33,13 +33,15 @@ Solicitud: el dueño quiere imágenes de trabajo y vistas previas sin marca de a
 El problema real es que la marca estorba para juzgar la imagen. Se resuelve sin quitarla:
 
 1. **Estilo discreto fijo** (decisión del dueño dentro de límites que valida el código): esquina inferior (`bottom_right` o `bottom_left`), texto pequeño (altura de texto entre el 2 % y el 4 % del alto de la imagen), `opacity` entre 0,3 y 0,6, sombra suave para legibilidad. Cambia solo la configuración del nodo/respaldo, nunca la obligación. Se añade a `validate_workflow` un tamaño mínimo, con test, para que «discreta» no pueda llegar a «invisible».
-2. **Vistas previas y miniaturas derivadas del asset ya marcado** (reducción de tamaño, recorte de la zona de interés si el revisor la pide, ampliación 1:1 de una región): la marca se conserva o está en la esquina, lejos del rostro. Ninguna preview se genera desde un intermedio sin marca.
+2. **Vistas previas y miniaturas derivadas del asset ya marcado** (reducción de tamaño): la marca se conserva en la esquina, lejos del rostro. Ninguna preview se genera desde un intermedio sin marca. El zoom, la ampliación 1:1 y el recorte de la zona de interés son **solo visuales en el navegador** sobre el asset ya marcado. Todo derivado que genere el servidor (miniatura, recorte) debe llevar la marca (se reaplica) y pasar por `has_watermark`; no existe endpoint que devuelva versiones sin marca (test de la sección 6).
 3. **Panel**: botón de ampliar/comparar sobre el asset marcado; la marca en la esquina no tapa rostro ni cuerpo. Sin descarga sin marca.
 4. **Durante la generación**: las previsualizaciones de la interfaz de ComfyUI en un pod o equipo propio no son assets del sistema y no se exportan; los nodos `PreviewImage`/`SaveImageWebsocket` siguen fuera de la lista permitida (el sistema nunca envía workflows que los usen).
 
 Con esto, el dueño ve imágenes de trabajo claras y el sistema sigue cumpliendo el req. 3 sin excepciones.
 
-## 5. Único caso sin marca visible: dataset de entrenamiento (condicional)
+## 5. Dataset de entrenamiento: DECISIÓN DE ARQUITECTURA (revisada)
+
+**No se crea ningún estado ni uso `training_dataset` sin marca.** El dataset se entrena con imágenes marcadas (como MH-132). El riesgo de que el LoRA aprenda la marca se mitiga con variedad, posición y tamaño de la marca, no quitándola: una clase de imágenes sin etiqueta dentro de la plataforma es la excepción que 7.3 no admite. Lo que sigue es solo el análisis y **no es un camino aprobado**: solo podría considerarse con decisión escrita del dueño, un ADR y todas las condiciones; no se implementa antes.
 
 El LoRA puede aprender la marca y repetirla en las salidas. Las imágenes del dataset **no son assets finales** y nunca se publican. Solo se aceptaría un dataset sin marca visible si se cumplen **todas**:
 
