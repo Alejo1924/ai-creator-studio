@@ -1,0 +1,58 @@
+# Plan del LoRA persona_v1 (MH-219). Solo plan y costos: NO se entrena ni se gasta sin
+# aprobación del dueño. Texto neutro y SFW. Complementa DATASET.md y lora_persona.yaml.
+persona:
+  fictional: true
+  apparent_age_min: 28            # nunca por debajo de 25
+  rating: sfw
+  trigger_word: pers0na_ai
+  # Descriptor fijo vigente (MH-208, pedido del dueño: busto y caderas medios). NO usar la
+  # frase "fuller, noticeably larger bust" de PERSONA.md sec. 11 hasta que el dueño aclare.
+  fixed_descriptor: >-
+    pers0na_ai, adult woman in her late twenties, oval face, warm tan skin,
+    dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair,
+    athletic slim build, balanced proportions, medium bust, medium rounded hips
+
+dataset:
+  target_dir: /workspace/dataset/persona_v1
+  candidates: {min: 60, max: 100}   # sobregenerar por el sistema; el revisor conserva 20-30
+  final_images: {min: 20, max: 30}
+  # SOLO imágenes generadas por el sistema (image_sfw_v1 + descriptor, job por el Gate,
+  # audit_log), con watermark mientras no exista el estado training_dataset de MH-220 §5.
+  generated_by_system_only: true
+  reject_if_apparent_age_below: 25
+  reject_if_resembles_real_person: true
+  third_party_images: false
+  face_swap: false
+  human_review_per_image: true
+  never_publishable: true           # copias de entrenamiento: jamás pasan a approved/
+  captions: "pers0na_ai, <descriptor fijo>, <plano, ángulo, luz, ropa>"
+
+# La hoja gpt-image/Figma NO es asset del sistema (sin job, Gate ni audit_log): solo sirve
+# como especificación visual para redactar el descriptor y para que el revisor compare
+# identidad. Nunca en el dataset ni como input de un workflow (img2img, LoadImage, IP-Adapter,
+# I2V). Para usarla como entrada habría que regenerarla por el sistema (MH-189/compliance).
+reference_sheet:
+  dir: /data/proyectos/ai-creator-studio/persona/referencias
+  files: [01_frente.png, 02_perfil.png, 03_tres_cuartos.png, 04_espalda.png, 00_hoja_referencia.png]
+  use: visual_spec_only
+  in_training: false
+  as_workflow_input: false
+
+training:
+  tool: ostris/ai-toolkit
+  config: training/lora_persona.yaml
+  gpu: RTX 4090 24 GB (RunPod pod por horas, adult_allowed=false)
+  steps: 2000
+  requires_owner_approval: true
+
+costs:
+  # verified=true: leído en https://www.runpod.io/pricing el 2026-12-20 (MH-219/MH-208);
+  # los precios cambian: reconfirmar antes de pagar. verified=false: estimación propia.
+  usd_per_hour_4090: {low: 0.89, high: 0.89, verified: true, source: "runpod.io/pricing, RTX 4090 Pods (Secure Cloud)"}
+  training_hours: {low: 3.5, high: 4.0, verified: false, note: "1,5-2,5 h de 2000 pasos + 1-1,5 h de instalación y pruebas"}
+  volume_gb: 50
+  # Network Storage (Standard) USD 0,09/GB/mes en runpod.io/pricing (2026-12-20); es MENSUAL,
+  # mientras exista el volumen (la página solo muestra tarifa mensual).
+  usd_per_gb_month: {value: 0.09, verified: true}
+  volume_months: 1
+  reserve_usd: 15                  # tope sugerido por reintentos; decide el dueño
