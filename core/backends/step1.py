@@ -23,6 +23,7 @@ import httpx
 
 from core.backends import RunPodPodBackend
 from core.backends.factory import build_runpod_backend
+from core.backends.runpod_graphql import RunPodGraphQLApi
 from core.backends.runpod_lifecycle import HARD_CAP_USD, RunPodApi, run_pod_with_cap
 from core.comfy import load_workflow
 from core.compliance.gate import JobRequest
@@ -80,7 +81,9 @@ def execute(api: RunPodApi, image: str, out: Path) -> dict[str, Any]:
             (out / f"step1_{i}.png").write_bytes(data)  # prueba técnica: no es asset aprobado
         return len(images)
 
+    balance_before = _balance(api)  # el pod se termina SIEMPRE dentro de run_pod_with_cap (finally)
     rep = run_pod_with_cap(api, name="step1-conexion", image=image, work=work)
+    balance_after = _balance(api)
     billing: Any = None
     try:  # gasto real según el proveedor (formato del endpoint sin verificar: se imprime crudo)
         end = datetime.now(UTC) + timedelta(minutes=5)
@@ -98,29 +101,48 @@ def execute(api: RunPodApi, image: str, out: Path) -> dict[str, Any]:
         "seconds": round(rep.seconds, 1),
         "errors": rep.errors,
         "provider_billing": billing,
+        "balance_before": balance_before,
+        "balance_after": balance_after,
         "cap_usd": HARD_CAP_USD,
     }
 
 
-def check_auth(env: Mapping[str, str], api_factory: Callable[[str], RunPodApi] = RunPodApi) -> int:
-    """Prueba de autenticación SOLO LECTURA (GET /v2/pods). Imprime estado y nº de pods; nunca la clave."""
+FACTORIES: dict[str, Callable[[str], RunPodApi]] = {"graphql": RunPodGraphQLApi, "rest": RunPodApi}
+
+
+def check_auth(env: Mapping[str, str], api_factory: Callable[[str], RunPodApi]) -> int:
+    """Prueba de autenticación SOLO LECTURA: lista pods (+ saldo si el cliente lo da). Nunca la clave."""
     key = (env.get("RUNPOD_API_KEY") or "").strip()
     if not key:
         print("RUNPOD_API_KEY vacía en el entorno: no se llama a RunPod.", file=sys.stderr)
         return 2
     try:
-        pods = api_factory(key).list_pods()
+        api = api_factory(key)
+        pods = api.list_pods()
     except Exception as e:  # noqa: BLE001 - se informa el tipo/estado, nunca cabeceras ni clave
         print(json.dumps({"auth_ok": False, "error": str(e)[:200]}))
         return 1
-    print(json.dumps({"auth_ok": True, "pods": len(pods), "pod_names": [p.get("name") for p in pods]}))
+    res: dict[str, Any] = {"auth_ok": True, "pods": len(pods), "pod_names": [p.get("name") for p in pods]}
+    res["balance"] = _balance(api)
+    print(json.dumps(res))
     return 0
+
+
+def _balance(api: RunPodApi) -> Any:
+    """Saldo antes/después para medir el gasto real (solo GraphQL); None si no está disponible."""
+    fn = getattr(api, "balance", None)
+    if fn is None:
+        return None
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001 - informativo
+        return f"no disponible: {type(e).__name__}"
 
 
 def main(
     argv: Sequence[str],
     env: Mapping[str, str],
-    api_factory: Callable[[str], RunPodApi] = RunPodApi,
+    api_factory: Callable[[str], RunPodApi] | None = None,
 ) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
     p.add_argument("--image", default="", help="imagen de contenedor con ComfyUI (la elige Coulson)")
@@ -128,9 +150,12 @@ def main(
     p.add_argument("--execute", action="store_true")
     p.add_argument("--owner-approved", action="store_true")
     p.add_argument("--check-auth", action="store_true",
-                   help="solo lectura: GET /v2/pods para probar la clave; no crea nada ni gasta")
+                   help="solo lectura: lista pods (y saldo) para probar la clave; no crea nada ni gasta")
+    p.add_argument("--api", choices=sorted(FACTORIES), default="graphql",
+                   help="graphql (api.runpod.io/graphql, la que autenticó) o rest (api.runpod.io/v2)")
     a = p.parse_args(list(argv))
     out = Path(a.out)
+    api_factory = api_factory or FACTORIES[a.api]
     if a.check_auth:
         return check_auth(env, api_factory)
     if not a.image:
