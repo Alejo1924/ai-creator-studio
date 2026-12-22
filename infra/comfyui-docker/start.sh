@@ -53,4 +53,5 @@ else
 fi
 
 echo "Lanzando ComfyUI en 0.0.0.0:$PORT ..."
-exec python main.py --listen 0.0.0.0 --port "$PORT"
+PY="$(command -v python || command -v python3)" || { echo "FATAL: no hay python en la imagen"; exit 1; }
+exec "$PY" main.py --listen 0.0.0.0 --port "$PORT"

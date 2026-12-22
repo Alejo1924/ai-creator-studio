@@ -26,7 +26,13 @@ COPY workflows/comfy_nodes/ai_generated_watermark ${COMFYUI_DIR}/custom_nodes/ai
 RUN test -f ${COMFYUI_DIR}/custom_nodes/ai_generated_watermark/__init__.py
 
 # La imagen debe poder importar ComfyUI (falla el build si faltan dependencias).
-RUN cd ${COMFYUI_DIR} && python -c "import torch, PIL, numpy, aiohttp, yaml; print('deps OK')"
+RUN cd ${COMFYUI_DIR} \
+    && PY="$(command -v python || command -v python3)" \
+    && "$PY" -c "import torch, PIL, numpy, aiohttp, yaml; print('deps OK')"
+
+# Directorio de trabajo = ComfyUI: `docker run IMAGEN python main.py ...` (prueba de humo del
+# workflow de publicación) necesita encontrar main.py.
+WORKDIR ${COMFYUI_DIR}
 
 EXPOSE 8188
 # ComfyUI tarda en cargar; start-period generoso. RunPod ignora HEALTHCHECK, pero sirve en docker/CI.
