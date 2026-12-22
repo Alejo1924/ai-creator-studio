@@ -116,3 +116,20 @@ def test_object_info_failure_in_work_terminates_pod_without_images(
     assert any("no está cargado" in e for e in rep["errors"])
     assert not (tmp_path / "o").exists() or not list((tmp_path / "o").glob("step1_*"))
     assert re.fullmatch(r"[0-9a-f]{64}", rep["node_sha256"]["stamp.py"])
+
+
+@pytest.mark.parametrize("ext", ["png", "jpg"])
+def test_mark_and_save_real_ffmpeg_verifies_by_pixels(tmp_path: Path, ext: str) -> None:
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("sin ffmpeg")
+    raw = tmp_path / f"a.{ext}"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=640x480",
+                    "-frames:v", "1", str(raw)], check=True)
+    dest = tmp_path / f"b.{ext}"
+    step1.mark_and_save(raw.read_bytes(), dest)
+    assert dest.is_file()
+    assert step1.verify_image_marked(raw, dest)
+    assert not step1.verify_image_marked(raw, raw)  # sin marca => no verifica

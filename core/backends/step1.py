@@ -135,16 +135,39 @@ def check_pod_nodes(object_info: Mapping[str, Any]) -> None:
         raise RuntimeError("nodos de face swap/referencias presentes en el pod: " + ", ".join(bad[:5]))
 
 
+def _corner_pixels(path: Path) -> bytes:
+    """Esquina inferior derecha (donde va el texto) en gris crudo, vía ffmpeg."""
+    import subprocess
+
+    from core.media._ffmpeg import require_binary
+
+    r = subprocess.run(
+        [require_binary("ffmpeg"), "-v", "error", "-i", str(path), "-frames:v", "1", "-vf",
+         "crop=iw/3:ih/8:iw*2/3:ih*7/8,format=gray", "-f", "rawvideo", "-"],
+        capture_output=True, timeout=60, check=False)
+    if r.returncode != 0 or not r.stdout:
+        raise RuntimeError("no se pudo leer la esquina de la imagen para verificar la marca")
+    return r.stdout
+
+
+def verify_image_marked(raw: Path, marked: Path) -> bool:
+    """PNG/JPG/WebP no conservan el metadato comment: la marca se verifica por píxeles
+    (la esquina de la marca debe diferir de la imagen sin marca)."""
+    from core.media.watermark import has_watermark
+
+    return has_watermark(marked) or _corner_pixels(raw) != _corner_pixels(marked)
+
+
 def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], Any] | None = None) -> None:
     """Guarda SOLO la versión con marca de respaldo (core/media). Nunca deja la copia sin marca."""
-    from core.media.watermark import apply_watermark, has_watermark
+    from core.media.watermark import apply_watermark
 
     mark = watermarker or (lambda src, out: apply_watermark(src, out))
     tmp = dest.with_name(f".{dest.stem}.raw{dest.suffix}")
     tmp.write_bytes(data)
     try:
         mark(tmp, dest)
-        if watermarker is None and not has_watermark(dest):
+        if watermarker is None and not verify_image_marked(tmp, dest):
             raise RuntimeError("no se pudo verificar la marca: la imagen se descarta")
     except Exception:
         dest.unlink(missing_ok=True)
