@@ -3,3 +3,4 @@ pytest>=8,<9
 ruff>=0.6
 mypy>=1.11
 types-PyYAML
+Pillow>=10.1
