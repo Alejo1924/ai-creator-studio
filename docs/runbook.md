@@ -73,6 +73,25 @@ docker compose logs --tail 50 api worker
 
 Los puertos de `api` (8000) y `panel` (8080) escuchan solo en `127.0.0.1`: publícalos con un proxy inverso con TLS (Caddy/Nginx) y autenticación.
 
+### 4.1 Arranque local en modo simulado (sin cuentas) y contenedores en bucle
+
+Si `api` o `worker` reinician en bucle con «No module named apps…», la imagen es **antigua**: se construyó antes de que el código existiera. Desde la raíz del repo actualizado (`git pull --ff-only`), reconstruye sin caché. El build ahora falla si la imagen no trae el código.
+
+```powershell
+docker compose build --no-cache api worker
+docker compose run --rm --no-deps worker `
+  python -c "import apps.api.main, apps.worker.main; print('imagen OK')"
+docker compose up -d postgres redis
+# Migraciones (las aplica el dueño; solo la primera vez, en orden):
+Get-ChildItem db/migrations/*.sql | Sort-Object Name | ForEach-Object {
+  docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < $_.FullName
+}
+docker compose up -d api worker
+docker compose logs --tail 20 worker
+```
+
+Con las cuentas sin cargar, el worker debe registrar «Usando mock de ComfyUI» y «Usando almacenamiento mock (R2 sin configurar)»: es el modo simulado, sin gasto ni llamadas externas. Si PowerShell rechaza `<`, usa `scp` y `psql -f`.
+
 ## 5. Operación básica
 
 ```powershell

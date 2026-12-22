@@ -18,6 +18,9 @@ COPY core ./core
 COPY db ./db
 COPY workflows ./workflows
 
+# Falla el build si la imagen no trae el código (evita contenedores en bucle por módulos ausentes).
+RUN python -c "import apps.api.main, apps.worker.main, core.compliance"
+
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
