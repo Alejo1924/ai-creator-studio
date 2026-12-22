@@ -27,3 +27,56 @@ def test_no_models_in_image_and_watermark_required() -> None:
 
 def test_start_blocks_face_swap_nodes() -> None:
     assert "reactor" in START and "instantid" in START and "exit 1" in START
+
+
+# --- Comportamiento real de start.sh (con un ComfyUI falso) ---------------------------------
+import os
+import subprocess
+import sys
+
+import pytest
+
+START_SH = D / "start.sh"
+
+
+def _run_start(tmp_path: Path, nodes: list[str], with_watermark: bool = True) -> subprocess.CompletedProcess[str]:
+    comfy = tmp_path / "ComfyUI"
+    (comfy / "custom_nodes").mkdir(parents=True)
+    for n in nodes:
+        (comfy / "custom_nodes" / n).mkdir()
+    if with_watermark:
+        wm = comfy / "custom_nodes" / "ai_generated_watermark"
+        wm.mkdir(exist_ok=True)
+        (wm / "__init__.py").write_text("")
+    # ComfyUI falso: start.sh hace `exec python main.py ...` dentro de COMFYUI_DIR.
+    (comfy / "main.py").write_text('print("FAKE_COMFY_STARTED")\n')
+    env = {
+        **os.environ,
+        "PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}",
+        "COMFYUI_DIR": str(comfy),
+        "LOG_DIR": str(tmp_path / "logs"),
+        "PORT": "8188",
+    }
+    return subprocess.run(["bash", str(START_SH)], env=env, capture_output=True, text=True,
+                          timeout=60, check=False)
+
+
+def test_start_positive_control_launches_comfy_and_logs(tmp_path: Path) -> None:
+    res = _run_start(tmp_path, [])
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "FAKE_COMFY_STARTED" in res.stdout
+    assert "FAKE_COMFY_STARTED" in (tmp_path / "logs" / "comfyui.log").read_text()
+
+
+@pytest.mark.parametrize("bad", ["ComfyUI-ReActor", "ComfyUI_InstantID", "PuLID_ComfyUI",
+                                 "comfyui-reactor-node", "ComfyUI-FaceSwap"])
+def test_start_aborts_on_face_swap_nodes(tmp_path: Path, bad: str) -> None:
+    res = _run_start(tmp_path, [bad])
+    assert res.returncode != 0
+    assert "FAKE_COMFY_STARTED" not in res.stdout
+
+
+def test_start_aborts_without_watermark_node(tmp_path: Path) -> None:
+    res = _run_start(tmp_path, [], with_watermark=False)
+    assert res.returncode != 0
+    assert "FAKE_COMFY_STARTED" not in res.stdout
