@@ -1,4 +1,54 @@
 #!/usr/bin/env bash
-set -euo pipefail
-cd "${COMFYUI_DIR}"
-exec python main.py --listen 0.0.0.0 --port 8188
+# Arranque de ComfyUI en RunPod. Todo (diagnóstico y ComfyUI) va a stdout Y a un archivo de log.
+set -uo pipefail
+
+PORT="${PORT:-8188}"
+LOG_DIR="${LOG_DIR:-/workspace/logs}"
+mkdir -p "$LOG_DIR" 2>/dev/null || { LOG_DIR=/tmp/logs; mkdir -p "$LOG_DIR"; }
+LOG_FILE="$LOG_DIR/comfyui.log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+echo "=== acs-comfyui start $(date -u +%FT%TZ) | log: $LOG_FILE | puerto: $PORT ==="
+cd "${COMFYUI_DIR}" || { echo "FATAL: no existe ${COMFYUI_DIR}"; exit 1; }
+echo "ComfyUI ref: $(git describe --tags --always 2>/dev/null)"
+command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || echo "WARN: sin nvidia-smi"
+df -h / /workspace /runpod-volume 2>/dev/null | sed 's/^/disco: /'
+
+# Sección 7.2 (defensa en profundidad): abortar si hay nodos de face swap o un nodo desconocido.
+pattern='reactor|face[-_]?swap|roop|insightface|instantid|pulid|ipadapter[-_]?faceid|facefusion|simswap'
+nodes=$(ls -1 custom_nodes 2>/dev/null | grep -v -E '^(__pycache__|example_node.*|websocket_image_save.py|.*\.disabled)$' || true)
+echo "custom_nodes: ${nodes:-<ninguno>}"
+if echo "$nodes" | grep -i -E "$pattern"; then
+  echo "FATAL: nodo prohibido (sección 7.2). Abortando."; exit 1
+fi
+# Sección 7.3: sin el nodo de watermark no se sirve ComfyUI.
+if [ ! -f custom_nodes/ai_generated_watermark/__init__.py ]; then
+  echo "FATAL: falta el nodo ai_generated_watermark (sección 7.3). Abortando."; exit 1
+fi
+
+# Raíz de modelos: MODELS_ROOT, o el network volume (pods: /workspace/models; serverless: /runpod-volume/models).
+ROOT="${MODELS_ROOT:-}"
+if [ -z "$ROOT" ]; then
+  for c in /workspace/models /runpod-volume/models; do [ -d "$c" ] && ROOT="$c" && break; done
+fi
+if [ -n "$ROOT" ]; then
+  echo "Raíz de modelos: $ROOT"
+  cat > extra_model_paths.yaml <<EOF
+studio:
+  base_path: $ROOT
+  checkpoints: checkpoints
+  diffusion_models: diffusion_models
+  text_encoders: text_encoders
+  clip_vision: clip_vision
+  loras: loras
+  vae: vae
+  upscale_models: upscale_models
+EOF
+  ls -1 "$ROOT/checkpoints" 2>/dev/null | sed 's/^/checkpoint: /'
+  [ -f "$ROOT/checkpoints/flux1-dev-fp8.safetensors" ] || echo "WARN: falta checkpoints/flux1-dev-fp8.safetensors (ComfyUI arranca igual, pero image_sfw_v1 fallará)"
+else
+  echo "WARN: no hay network volume montado ni MODELS_ROOT; ComfyUI arranca sin modelos"
+fi
+
+echo "Lanzando ComfyUI en 0.0.0.0:$PORT ..."
+exec python main.py --listen 0.0.0.0 --port "$PORT"
