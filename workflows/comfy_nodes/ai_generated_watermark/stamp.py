@@ -1,7 +1,8 @@
 """Marca visible «AI generated» (sección 7.3). Solo Pillow: sin torch para poder probarla en CI.
 
-La marca no se puede dejar invisible: el texto vacío se sustituye por el predeterminado y la
-opacidad nunca baja de MIN_OPACITY.
+La marca no se puede dejar invisible ni cambiar de sentido: si el texto no contiene
+«AI generated» (vacío, "x", ".") se sustituye por el predeterminado y la opacidad nunca baja
+de MIN_OPACITY.
 """
 from __future__ import annotations
 
@@ -22,7 +23,10 @@ def _font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
 def stamp(img: Image.Image, text: str = DEFAULT_TEXT, position: str = "bottom_right",
           opacity: float = 0.7) -> Image.Image:
     """Devuelve una copia RGB con el texto sobre una banda semitransparente."""
-    text = (text or "").strip() or DEFAULT_TEXT
+    text = (text or "").strip()
+    # Sección 7.3: el texto siempre debe contener «AI generated»; si no, se usa el predeterminado.
+    if DEFAULT_TEXT.lower() not in text.lower():
+        text = DEFAULT_TEXT
     if position not in POSITIONS:
         position = "bottom_right"
     opacity = min(1.0, max(MIN_OPACITY, float(opacity)))
