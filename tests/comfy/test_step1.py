@@ -26,6 +26,11 @@ def test_realism_prompt_single_descriptor_and_workflow() -> None:
     for term in ("plastic skin", "airbrushed", "cgi", "anime"):
         assert term in step1.NEGATIVE
     assert find_violations(step1.NEGATIVE) == []
+    assert step1.NEGATIVE == " ".join(y["negative"].split())  # sin copias a mano
+    built = step1._workflow()  # lo que realmente se envía a ComfyUI
+    texts = {n["_meta"]["title"]: n["inputs"]["text"]
+             for n in built.values() if n["class_type"] == "CLIPTextEncode"}
+    assert texts["Positive"] == step1.PROMPT and texts["Negative"] == step1.NEGATIVE != ""
     wf = load_workflow(step1.WORKFLOW)  # sin LoRA ni face swap; marca dentro del workflow
     classes = {n["class_type"] for n in wf.values()}
     assert "LoraLoader" not in classes and "AIGeneratedWatermark" in classes
