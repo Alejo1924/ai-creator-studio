@@ -18,6 +18,13 @@ def test_comfyui_installed_in_image_and_pinned() -> None:
     assert "ARG COMFYUI_REF=master" not in DOCKERFILE and "ARG COMFYUI_REF=v" in DOCKERFILE
 
 
+def test_base_image_has_modern_torch_and_is_pinned_by_digest() -> None:
+    from_line = next(ln for ln in DOCKERFILE.splitlines() if ln.startswith("FROM "))
+    assert "runpod/pytorch:2.8.0-py3.11-cuda12.8" in from_line
+    assert "@sha256:" in from_line and "2.4.0" not in from_line
+    assert "assert v >= (2, 6)" in DOCKERFILE
+
+
 def test_healthcheck_on_8188() -> None:
     assert "HEALTHCHECK" in DOCKERFILE and "/system_stats" in DOCKERFILE and "8188" in DOCKERFILE
 
