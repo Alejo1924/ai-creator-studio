@@ -6,6 +6,12 @@ La imagen trae **ComfyUI y sus dependencias ya instalados** (más ffmpeg, curl y
 
 Los dos intentos del Paso 1 usaron una imagen **sin** ComfyUI y lo instalaban al arrancar (clone + pip + 17 GB): ComfyUI no estaba listo cuando el proxy de RunPod consultó el puerto 8188 (502/404) y no había logs. Esta imagen elimina esa espera.
 
+## Base, torch y CUDA
+
+Base: `runpod/pytorch:2.8.0-py3.11-cuda12.8.1-cudnn-devel-ubuntu22.04`, fijada por tag **y por digest** (`sha256:cb154fcc…`), con torch 2.8.0. Motivo: ComfyUI v0.49.0 (`comfy_kitchen` usa `torch.library.custom_op` con `list[int]`) falla con torch 2.4 en la prueba de humo; exige torch ≥ 2.6. El build comprueba `torch >= 2.6`. No existen variantes `-runtime` de esta familia. La imagen es grande (~10 GB comprimida): `infra/scripts/free_disk.sh` libera disco en el runner antes de construir.
+
+**RTX 4090 y driver:** Ada (sm_89) está soportada por torch 2.8 con CUDA 12.8. CUDA 12.8 exige un driver NVIDIA del host ≥ 570. **No he podido comprobar el driver de los hosts de EU-RO-1**: al crear el pod/endpoint, en RunPod filtra «Allowed CUDA versions» = 12.8 (o superior) para que solo caiga en hosts compatibles; si el log muestra `CUDA driver version is insufficient`, es esto.
+
 ## Arranque y logs
 
 `/opt/start.sh` escribe todo a **stdout y a `/workspace/logs/comfyui.log`** (o `/tmp/logs` si no existe `/workspace`): versión de ComfyUI, GPU, discos, nodos personalizados, raíz de modelos y checkpoints visibles. Verás en el log de RunPod `Lanzando ComfyUI en 0.0.0.0:8188`; ComfyUI queda listo cuando imprime su propia línea de servidor. `HEALTHCHECK` consulta `http://127.0.0.1:8188/system_stats`.

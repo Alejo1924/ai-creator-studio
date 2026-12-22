@@ -6,7 +6,8 @@ set -uo pipefail
 
 echo "== disco ANTES =="
 df -h /
-sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+  /usr/local/.ghcup /usr/share/swift
 docker image prune -af || true
 echo "== disco DESPUÉS =="
 df -h /

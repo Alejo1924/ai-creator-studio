@@ -1,7 +1,10 @@
 # ComfyUI para RunPod con ComfyUI y dependencias YA instalados en la imagen.
 # Los modelos NO van en la imagen: se montan desde un network volume (ver docs/imagen-comfyui.md).
 # Contexto de build = RAÍZ del repo: docker build -f infra/comfyui-docker/Dockerfile .
-FROM runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04
+# Base: torch 2.8.0 + CUDA 12.8.1 + Python 3.11 (ComfyUI v0.49.0 exige torch >= 2.6: comfy_kitchen usa
+# torch.library.custom_op con list[int]). Fijada por tag Y por digest amd64 (verificados en Docker Hub).
+# Soporta Ada (sm_89, RTX 4090). Exige driver NVIDIA del host con CUDA >= 12.8 (ver docs/imagen-comfyui.md).
+FROM runpod/pytorch:2.8.0-py3.11-cuda12.8.1-cudnn-devel-ubuntu22.04@sha256:cb154fcca15d1d6ce858cfa672b76505e30861ef981d28ec94bd44168767d853
 
 # Siempre un tag/commit concreto (nada de master). Debe incluir WanImageToVideo, CreateVideo y SaveVideo.
 ARG COMFYUI_REF=v0.49.0
@@ -28,7 +31,10 @@ RUN test -f ${COMFYUI_DIR}/custom_nodes/ai_generated_watermark/__init__.py
 # La imagen debe poder importar ComfyUI (falla el build si faltan dependencias).
 RUN cd ${COMFYUI_DIR} \
     && PY="$(command -v python || command -v python3)" \
-    && "$PY" -c "import torch, PIL, numpy, aiohttp, yaml; print('deps OK')"
+    && "$PY" -c "import torch, PIL, numpy, aiohttp, yaml; \
+v = tuple(int(x) for x in torch.__version__.split('+')[0].split('.')[:2]); \
+assert v >= (2, 6), 'torch demasiado viejo para ComfyUI: ' + torch.__version__; \
+print('deps OK, torch', torch.__version__)"
 
 # Directorio de trabajo = ComfyUI: `docker run IMAGEN python main.py ...` (prueba de humo del
 # workflow de publicación) necesita encontrar main.py.
