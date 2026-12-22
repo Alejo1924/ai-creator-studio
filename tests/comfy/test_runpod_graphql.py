@@ -132,9 +132,10 @@ def test_check_auth_graphql_read_only(capsys: pytest.CaptureFixture[str]) -> Non
     assert step1.main(["--check-auth"], {}) == 2  # sin clave no llama a RunPod
 
 
-def test_default_api_is_graphql_and_rest_selectable() -> None:
-    assert step1.FACTORIES["graphql"] is RunPodGraphQLApi
-    assert set(step1.FACTORIES) == {"graphql", "rest"}
+def test_step1_uses_only_graphql() -> None:
+    assert step1.FACTORIES == {"graphql": RunPodGraphQLApi}
+    with pytest.raises(SystemExit):  # argparse rechaza --api rest
+        step1.main(["--api", "rest", "--check-auth"], {"RUNPOD_API_KEY": "k"})
 
 
 def test_step1_execute_reports_balance_before_after(tmp_path: Any) -> None:

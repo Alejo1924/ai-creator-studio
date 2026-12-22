@@ -22,10 +22,17 @@ para este Paso 1). RunPod siempre `adult_allowed=false`; solo SFW.
 2. Elegir la **imagen de contenedor con ComfyUI** y el modelo de `image_sfw_v1` ya disponible
    en ella: si hay que descargar FLUX, el tiempo (y el costo) sube y puede topar los 0,50.
    Mientras no esté confirmada una imagen que traiga el modelo, no ejecutar.
-3. Revisar el OpenAPI público `https://api.runpod.io/v2/openapi.json`: el cuerpo de creación
-   (`POST /v2/pods`: `name`, `image`, `gpu{id,count}`, `disk`, `ports`) y `GET /v2/billing/pods`
-   están **sin verificar del todo** (puertos y formato de gasto). Si cambian, ajustar
-   `core/backends/runpod_lifecycle.py` antes de ejecutar.
+3. **API: solo GraphQL** (`https://api.runpod.io/graphql`, decisión del dueño; la clave va en la
+   cabecera `Authorization`, nunca en la URL ni en logs). Cliente: `core/backends/runpod_graphql.py`
+   (`podFindAndDeployOnDemand`, `pod`, `podTerminate`, `myself`). Sin verificar en la doc: los campos
+   `costPerHr`/`desiredStatus` y `clientBalance`/`currentSpendPerHr`, y la cabecera Bearer. **Antes
+   de gastar**, prueba de solo lectura (no crea nada):
+   ```powershell
+   python -m core.backends.step1 `
+     --check-auth
+   ```
+   Debe dar `auth_ok: true` y el saldo. Aviso de RunPod: GraphQL se retira a inicios de 2027.
+   El gasto real del Paso 1 = `balance_before` − `balance_after` del informe (contrastar con la consola).
 4. Tarifa de referencia: 4090 Secure USD 0,89/h [verificada 2026-12-20]; ~0,50 USD ≈ 33 min.
 
 ## Ejecutar (PowerShell)

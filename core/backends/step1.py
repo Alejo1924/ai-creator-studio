@@ -107,7 +107,8 @@ def execute(api: RunPodApi, image: str, out: Path) -> dict[str, Any]:
     }
 
 
-FACTORIES: dict[str, Callable[[str], RunPodApi]] = {"graphql": RunPodGraphQLApi, "rest": RunPodApi}
+# Decisión del dueño (MH-294): la integración con RunPod va SOLO por GraphQL (api.runpod.io/graphql).
+FACTORIES: dict[str, Callable[[str], RunPodApi]] = {"graphql": RunPodGraphQLApi}
 
 
 def check_auth(env: Mapping[str, str], api_factory: Callable[[str], RunPodApi]) -> int:
@@ -152,7 +153,7 @@ def main(
     p.add_argument("--check-auth", action="store_true",
                    help="solo lectura: lista pods (y saldo) para probar la clave; no crea nada ni gasta")
     p.add_argument("--api", choices=sorted(FACTORIES), default="graphql",
-                   help="graphql (api.runpod.io/graphql, la que autenticó) o rest (api.runpod.io/v2)")
+                   help="solo graphql (https://api.runpod.io/graphql); REST no se usa")
     a = p.parse_args(list(argv))
     out = Path(a.out)
     api_factory = api_factory or FACTORIES[a.api]
