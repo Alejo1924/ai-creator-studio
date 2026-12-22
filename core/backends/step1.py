@@ -80,6 +80,8 @@ def _wait_comfy(url: str, timeout_s: float, poll_s: float = 5.0) -> None:
 NODE_DIR = Path(__file__).resolve().parents[2] / "workflows/comfy_nodes/ai_generated_watermark"
 NODE_FILES = ("__init__.py", "stamp.py")
 NODE_CLASS = "AIGeneratedWatermark"
+COMFY_REPO = "https://github.com/comfyanonymous/ComfyUI"
+COMFY_TAG = "v0.49.0"  # release verificada 2026-12-22: trae WanImageToVideo, CreateVideo y SaveVideo
 MODEL_FILE = "flux1-dev-fp8.safetensors"
 MODEL_URL = "https://huggingface.co/Comfy-Org/flux1-dev/resolve/main/" + MODEL_FILE
 FORBIDDEN_NODES = re.compile(r"reactor|faceswap|face_swap|instantid|pulid|facefusion|insightface|ipadapter",
@@ -106,9 +108,20 @@ def start_command(bundle: dict[str, dict[str, str]], comfy_dir: str = "/workspac
         raise ValueError("comfy_dir inválido")
     nd = f"{comfy_dir}/custom_nodes/ai_generated_watermark"
     ck = f"{comfy_dir}/models/checkpoints"
-    steps = [f"mkdir -p {nd} {ck}"]
+    steps = [
+        # herramientas necesarias: si falta alguna, el pod sale con un mensaje claro (y se apaga)
+        "command -v bash curl base64 git python >/dev/null || { echo FALTAN_HERRAMIENTAS; exit 1; }",
+        # la imagen base (runpod/pytorch) no trae ComfyUI: versión fija, sin nodos custom de terceros
+        f"[ -f {comfy_dir}/main.py ] || git clone --depth 1 --branch {COMFY_TAG} {COMFY_REPO} {comfy_dir}",
+        f"pip install -q -r {comfy_dir}/requirements.txt",
+        f"mkdir -p {nd} {ck}",
+    ]
     steps += [f"echo {b['b64']} | base64 -d > {nd}/{name}" for name, b in bundle.items()]
-    steps.append(f"[ -f {ck}/{MODEL_FILE} ] || curl -fL --retry 3 -o {ck}/{MODEL_FILE} {MODEL_URL}")
+    steps.append(
+        f"[ -f {ck}/{MODEL_FILE} ] || {{ code=$(curl -sSL --retry 3 -o {ck}/{MODEL_FILE} "
+        f"-w '%{{http_code}}' {MODEL_URL}); [ \"$code\" = 200 ] || "
+        "{ echo DESCARGA_MODELO_FALLO_HTTP_$code; rm -f " + f"{ck}/{MODEL_FILE}" + "; exit 1; }; }"
+    )
     steps.append(f"cd {comfy_dir} && exec python main.py --listen 0.0.0.0 --port 8188")
     return "bash -c " + shlex.quote(" && ".join(steps))
 

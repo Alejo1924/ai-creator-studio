@@ -26,6 +26,11 @@ def test_bundle_matches_repo_files_and_start_command_roundtrips() -> None:
     assert "base64 -d > /workspace/ComfyUI/custom_nodes/ai_generated_watermark/__init__.py" in script
     assert "stamp.py" in script and "flux1-dev-fp8.safetensors" in script
     assert script.endswith("exec python main.py --listen 0.0.0.0 --port 8188")
+    assert script.startswith("command -v bash curl base64 git python")  # aborta si falta algo
+    assert "git clone --depth 1 --branch v0.49.0 https://github.com/comfyanonymous/ComfyUI" in script
+    assert "DESCARGA_MODELO_FALLO_HTTP_$code" in script and "[ \"$code\" = 200 ]" in script
+    assert "HF_TOKEN" not in script and "Authorization" not in script  # sin tokens en el comando
+    assert script.index("git clone") < script.index("base64 -d") < script.index("curl -sSL")
     for item in b.values():
         assert item["b64"] in script
     with pytest.raises(ValueError):
