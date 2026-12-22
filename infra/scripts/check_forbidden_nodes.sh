@@ -16,7 +16,10 @@ while IFS= read -r -d '' f; do
   fi
 done < <(find "$root" -type f \( \
               -path "$root/infra/comfyui-docker/*" -o -path "$root/infra/docker/*" \
-              -o -path "$root/workflows/*" -o -path "$root/requirements*.txt" \) -print0)
+              -o -path "$root/workflows/*" -o -path "$root/requirements*.txt" \) \
+              ! -path "$root/infra/comfyui-docker/start.sh" -print0)
+# start.sh se excluye porque contiene la lista negra (el patrón) para abortar en el arranque;
+# tests/infra/test_comfyui_image_files.py comprueba que sigue bloqueando esos nodos.
 rm -f /tmp/.cfn_hit.$$
 
 if [ "$found" -ne 0 ]; then exit 1; fi
