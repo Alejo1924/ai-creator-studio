@@ -135,27 +135,12 @@ def check_pod_nodes(object_info: Mapping[str, Any]) -> None:
         raise RuntimeError("nodos de face swap/referencias presentes en el pod: " + ", ".join(bad[:5]))
 
 
-def _corner_pixels(path: Path) -> bytes:
-    """Esquina inferior derecha (donde va el texto) en gris crudo, vía ffmpeg."""
-    import subprocess
-
-    from core.media._ffmpeg import require_binary
-
-    r = subprocess.run(
-        [require_binary("ffmpeg"), "-v", "error", "-i", str(path), "-frames:v", "1", "-vf",
-         "crop=iw/3:ih/8:iw*2/3:ih*7/8,format=gray", "-f", "rawvideo", "-"],
-        capture_output=True, timeout=60, check=False)
-    if r.returncode != 0 or not r.stdout:
-        raise RuntimeError("no se pudo leer la esquina de la imagen para verificar la marca")
-    return r.stdout
-
-
 def verify_image_marked(raw: Path, marked: Path) -> bool:
-    """PNG/JPG/WebP no conservan el metadato comment: la marca se verifica por píxeles
-    (la esquina de la marca debe diferir de la imagen sin marca)."""
-    from core.media.watermark import has_watermark
+    """PNG/JPG/WebP no conservan el metadato comment: la marca se verifica por píxeles con
+    Pillow (mismo tamaño y >= 300 píxeles distintos respecto a la copia sin marca). Falla cerrado."""
+    from core.media.image_check import has_image_watermark
 
-    return has_watermark(marked) or _corner_pixels(raw) != _corner_pixels(marked)
+    return has_image_watermark(raw, marked)
 
 
 def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], Any] | None = None) -> None:
