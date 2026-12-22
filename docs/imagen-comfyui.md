@@ -15,7 +15,7 @@ Los dos intentos del Paso 1 usaron una imagen **sin** ComfyUI y lo instalaban al
 El modelo **no va dentro de la imagen**. Estructura que espera ComfyUI (la raíz es `/workspace/models` en un Pod y `/runpod-volume/models` en Serverless; `start.sh` la detecta, o se fija con la variable `MODELS_ROOT`):
 
 ```
-<raíz>/models/
+<raíz>/                                        # = /workspace/models (pod) o /runpod-volume/models (serverless)
   checkpoints/flux1-dev-fp8.safetensors      # imagen (image_sfw_v1), ~17,2 GB
   loras/                                     # LoRA propio del personaje
   vae/  clip_vision/  text_encoders/  diffusion_models/   # Wan I2V, cuando se use

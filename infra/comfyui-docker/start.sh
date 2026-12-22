@@ -14,7 +14,9 @@ echo "ComfyUI ref: $(git describe --tags --always 2>/dev/null)"
 command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || echo "WARN: sin nvidia-smi"
 df -h / /workspace /runpod-volume 2>/dev/null | sed 's/^/disco: /'
 
-# Sección 7.2 (defensa en profundidad): abortar si hay nodos de face swap o un nodo desconocido.
+# Sección 7.2 (defensa en profundidad): abortar si algún nodo coincide con la lista negra por patrón
+# (no es una lista blanca: un nodo desconocido que no coincida NO se veta aquí; eso lo cubre
+# custom_nodes.txt con commits fijos y la guardia de CI).
 pattern='reactor|face[-_]?swap|roop|insightface|instantid|pulid|ipadapter[-_]?faceid|facefusion|simswap'
 nodes=$(ls -1 custom_nodes 2>/dev/null | grep -v -E '^(__pycache__|example_node.*|websocket_image_save.py|.*\.disabled)$' || true)
 echo "custom_nodes: ${nodes:-<ninguno>}"

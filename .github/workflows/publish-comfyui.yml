@@ -33,11 +33,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Construir y publicar
+        env:
+          TAG: ${{ inputs.tag }}
+          COMFYUI_REF: ${{ inputs.comfyui_ref }}
         run: |
+          # Entradas por env y validadas: nunca se interpolan en el script.
+          for v in "$TAG" "$COMFYUI_REF"; do
+            [[ "$v" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Valor no válido: use solo A-Z a-z 0-9 . _ -"; exit 1; }
+          done
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          img="ghcr.io/${owner}/acs-comfyui:${{ inputs.tag }}"
+          img="ghcr.io/${owner}/acs-comfyui:${TAG}"
           docker build \
-            --build-arg COMFYUI_REF="${{ inputs.comfyui_ref }}" \
+            --build-arg COMFYUI_REF="$COMFYUI_REF" \
             -f infra/comfyui-docker/Dockerfile \
             -t "$img" .
           # Prueba de humo: ComfyUI carga todos los nodos (incluido el de watermark) en CPU y sale.
