@@ -9,14 +9,17 @@ pattern='reactor|face[-_]?swap|roop|insightface|instantid|pulid|ipadapter[-_]?fa
 
 found=0
 while IFS= read -r -d '' f; do
-  if sed -E 's/^[[:space:]]*#.*$//' "$f" | grep -n -i -E "$pattern" >/tmp/.cfn_hit.$$ 2>/dev/null; then
+  # Se ignoran los comentarios y SOLO la línea `pattern=` (la lista negra de start.sh, que debe
+  # nombrar esos nodos para vetarlos). Cualquier otra línea de start.sh, p. ej. un clone, falla.
+  if sed -E '/^[[:space:]]*pattern=/d; s/^[[:space:]]*#.*$//' "$f" | grep -n -i -E "$pattern" >/tmp/.cfn_hit.$$ 2>/dev/null; then
     echo "ERROR: referencia prohibida (sección 7.2) en $f:" >&2
     cat /tmp/.cfn_hit.$$ >&2
     found=1
   fi
 done < <(find "$root" -type f \( \
               -path "$root/infra/comfyui-docker/*" -o -path "$root/infra/docker/*" \
-              -o -path "$root/workflows/*" -o -path "$root/requirements*.txt" \) -print0)
+              -o -path "$root/workflows/*" -o -path "$root/requirements*.txt" \) \
+              -print0)
 rm -f /tmp/.cfn_hit.$$
 
 if [ "$found" -ne 0 ]; then exit 1; fi

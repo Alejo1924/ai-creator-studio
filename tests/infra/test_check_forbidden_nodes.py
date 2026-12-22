@@ -12,6 +12,7 @@ FILES = [
     "infra/comfyui-docker/Dockerfile",
     "infra/comfyui-docker/install_nodes.sh",
     "infra/comfyui-docker/custom_nodes.txt",
+    "infra/comfyui-docker/start.sh",
     "infra/docker/app.Dockerfile",
     "requirements.txt",
     "requirements-dev.txt",
@@ -49,6 +50,25 @@ def test_nodo_prohibido_falla(tree: Path, rel: str) -> None:
     res = _run(tree)
     assert res.returncode == 1
     assert rel in res.stderr
+
+
+@pytest.mark.parametrize("name", ["ReActor", "InstantID", "PuLID", "FaceSwap"])
+def test_start_sh_con_clone_de_nodo_prohibido_falla(tree: Path, name: str) -> None:
+    start = tree / "infra/comfyui-docker/start.sh"
+    # Una línea futura, distinta de `pattern=`, que clona un nodo prohibido.
+    start.write_text(
+        start.read_text()
+        + f"\ngit clone https://github.com/ejemplo/ComfyUI-{name} custom_nodes/{name}\n"
+    )
+    res = _run(tree)
+    assert res.returncode == 1
+    assert "start.sh" in res.stderr
+
+
+def test_start_sh_real_conserva_su_linea_pattern(tree: Path) -> None:
+    text = (tree / "infra/comfyui-docker/start.sh").read_text()
+    assert any(ln.lstrip().startswith("pattern=") for ln in text.splitlines())
+    assert _run(tree).returncode == 0
 
 
 def test_comentarios_se_ignoran(tree: Path) -> None:

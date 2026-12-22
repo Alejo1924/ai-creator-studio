@@ -60,4 +60,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f infra/docker/app.Dockerfile -t acs-app:ci .
-      - run: docker build -f infra/comfyui-docker/Dockerfile -t acs-comfyui:ci infra/comfyui-docker
+      - run: docker build -f infra/comfyui-docker/Dockerfile -t acs-comfyui:ci .
