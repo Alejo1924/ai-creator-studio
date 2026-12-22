@@ -29,7 +29,7 @@ import yaml
 from core.backends import RunPodPodBackend
 from core.backends.factory import build_runpod_backend
 from core.backends.runpod_graphql import RunPodGraphQLApi
-from core.backends.runpod_lifecycle import HARD_CAP_USD, RunPodApi, run_pod_with_cap
+from core.backends.runpod_lifecycle import HARD_CAP_USD, MAX_CAP_USD, RunPodApi, run_pod_with_cap
 from core.comfy import load_workflow
 from core.compliance.gate import JobRequest
 from core.prompts import TEMPLATES_DIR
@@ -155,7 +155,7 @@ def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], A
 
 def execute(
     api: RunPodApi, image: str, out: Path, *, comfy_dir: str = "/workspace/ComfyUI",
-    watermarker: Callable[[Path, Path], Any] | None = None,
+    watermarker: Callable[[Path, Path], Any] | None = None, cap_usd: float = HARD_CAP_USD,
 ) -> dict[str, Any]:
     started = datetime.now(UTC)
     bundle = node_bundle()  # si falta el nodo, aborta aquí: no se crea ningún pod
@@ -179,7 +179,8 @@ def execute(
         return len(images)
 
     balance_before = _balance(api)  # el pod se termina SIEMPRE dentro de run_pod_with_cap (finally)
-    rep = run_pod_with_cap(api, name="step1-conexion", image=image, work=work)
+    rep = run_pod_with_cap(api, name="step1-conexion", image=image, work=work,
+                           hard_cap_usd=cap_usd)
     balance_after = _balance(api)
     billing: Any = None
     try:  # gasto real según el proveedor (formato del endpoint sin verificar: se imprime crudo)
@@ -200,7 +201,7 @@ def execute(
         "provider_billing": billing,
         "balance_before": balance_before,
         "balance_after": balance_after,
-        "cap_usd": HARD_CAP_USD,
+        "cap_usd": cap_usd,
         "node_sha256": {name: b["sha256"] for name, b in bundle.items()},
         "model": MODEL_FILE,
     }
@@ -249,6 +250,9 @@ def main(
     p.add_argument("--out", default="step1_out")
     p.add_argument("--execute", action="store_true")
     p.add_argument("--owner-approved", action="store_true")
+    p.add_argument("--cap-usd", type=float, default=HARD_CAP_USD,
+                   help=f"tope duro en USD (defecto {HARD_CAP_USD}; máx {MAX_CAP_USD}; "
+                        f"> {HARD_CAP_USD} exige --owner-approved)")
     p.add_argument("--check-auth", action="store_true",
                    help="solo lectura: lista pods (y saldo) para probar la clave; no crea nada ni gasta")
     p.add_argument("--api", choices=sorted(FACTORIES), default="graphql",
@@ -260,17 +264,25 @@ def main(
         return check_auth(env, api_factory)
     if not a.image:
         p.error("--image es obligatorio (salvo con --check-auth)")
+    if not 0 < a.cap_usd <= MAX_CAP_USD:
+        print(f"--cap-usd debe estar en (0, {MAX_CAP_USD}] USD.", file=sys.stderr)
+        return 2
+    if a.cap_usd > HARD_CAP_USD and not a.owner_approved:
+        print(f"--cap-usd > {HARD_CAP_USD} exige --owner-approved (aprobación explícita del dueño).",
+              file=sys.stderr)
+        return 2
     if not a.execute:
         print(json.dumps(dry_run(out)))
         return 0
     if not a.owner_approved:
-        print("Falta --owner-approved: el dueño debe aprobar el gasto (tope 0,50 USD).", file=sys.stderr)
+        print(f"Falta --owner-approved: el dueño debe aprobar el gasto (tope {a.cap_usd} USD).",
+              file=sys.stderr)
         return 2
     key = (env.get("RUNPOD_API_KEY") or "").strip()
     if not key:
         print("RUNPOD_API_KEY vacía en el entorno: no se ejecuta (usa el simulacro).", file=sys.stderr)
         return 2
-    report = execute(api_factory(key), a.image, out)
+    report = execute(api_factory(key), a.image, out, cap_usd=a.cap_usd)
     print(json.dumps(report, default=str))
     return 0 if report["terminated"] and not report["errors"] else 1
 

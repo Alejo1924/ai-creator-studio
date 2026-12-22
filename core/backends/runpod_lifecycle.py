@@ -17,7 +17,8 @@ import httpx
 
 BASE_URL = "https://api.runpod.io/v2"
 GPU_4090 = "NVIDIA GeForce RTX 4090"
-HARD_CAP_USD = 0.50
+HARD_CAP_USD = 0.50  # tope por defecto
+MAX_CAP_USD = 1.50  # máximo absoluto; > HARD_CAP_USD exige aprobación explícita del dueño (CLI)
 # Tarifa conservadora mientras RunPod no informa el costo real: la serverless 4090 (USD 1,34/h,
 # leída en runpod.io/pricing el 2026-12-20) es la más alta de la 4090; el pod cuesta 0,89/h.
 ASSUMED_COST_PER_HR = 1.34
@@ -132,8 +133,8 @@ def run_pod_with_cap(
     el tiempo restante se pasa a
     `work` como timeout para que no pueda sobrepasar el tope.
     """
-    if not 0 < hard_cap_usd <= HARD_CAP_USD:
-        raise ValueError(f"el tope duro del Paso 1 debe estar en (0, {HARD_CAP_USD}] USD")
+    if not 0 < hard_cap_usd <= MAX_CAP_USD:
+        raise ValueError(f"el tope duro del Paso 1 debe estar en (0, {MAX_CAP_USD}] USD")
     rep = Step1Report()
     start = clock()
     # Hasta que RunPod informe el costo real se usa una tarifa conservadora (nunca 0).

@@ -62,6 +62,29 @@ def test_base_url_is_documented_v2_host() -> None:
     assert BASE_URL == "https://api.runpod.io/v2"
 
 
+def test_cap_usd_default_limits_and_owner_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[float] = []
+
+    def fake_execute(api: object, image: str, out: Path, **kw: float) -> dict[str, object]:
+        seen.append(kw["cap_usd"])
+        return {"terminated": True, "errors": []}
+
+    monkeypatch.setattr(step1, "execute", fake_execute)
+    base = ["--image", "x", "--out", str(tmp_path), "--execute", "--owner-approved"]
+    env = {"RUNPOD_API_KEY": "k"}
+    fac = lambda key: object()
+    assert step1.main(base, env, fac) == 0 and seen == [0.50]  # type: ignore[arg-type,list-item]
+    assert step1.main([*base, "--cap-usd", "1.51"], env, fac) == 2  # type: ignore[arg-type]
+    assert step1.main([*base, "--cap-usd", "0"], env, fac) == 2  # type: ignore[arg-type]
+    no_flag = ["--image", "x", "--out", str(tmp_path), "--execute", "--cap-usd", "1.0"]
+    assert step1.main(no_flag, env, fac) == 2  # type: ignore[arg-type]
+    assert "--owner-approved" in capsys.readouterr().err
+    assert seen == [0.50]  # nada de lo rechazado llegó a execute
+    assert step1.main([*base, "--cap-usd", "1.50"], env, fac) == 0 and seen[-1] == 1.50  # type: ignore[arg-type]
+
+
 def test_execute_refused_without_owner_approval_or_key(tmp_path: Path) -> None:
     base = ["--image", "x", "--out", str(tmp_path), "--execute"]
     assert step1.main(base, {"RUNPOD_API_KEY": "k"}) == 2  # sin --owner-approved
