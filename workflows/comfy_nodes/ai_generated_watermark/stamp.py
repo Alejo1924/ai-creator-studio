@@ -1,7 +1,7 @@
 """Marca visible «AI generated» (sección 7.3). Solo Pillow: sin torch para poder probarla en CI.
 
-La marca no se puede dejar invisible: el texto vacío se sustituye por el predeterminado y la
-opacidad nunca baja de MIN_OPACITY.
+La marca no se puede alterar ni dejar invisible: el texto es siempre «AI generated» (cualquier
+`text` que llegue desde el workflow se ignora) y la opacidad nunca baja de MIN_OPACITY.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 DEFAULT_TEXT = "AI generated"
 MIN_OPACITY = 0.3
-POSITIONS = ("bottom_right", "bottom_left", "top_right", "top_left", "bottom_center")
+POSITIONS = ("bottom_right", "bottom_left", "top_right", "top_left", "center")  # = core.comfy.workflows
 
 
 def _font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
@@ -19,10 +19,11 @@ def _font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
         return ImageFont.load_default()
 
 
-def stamp(img: Image.Image, text: str = DEFAULT_TEXT, position: str = "bottom_right",
-          opacity: float = 0.7) -> Image.Image:
-    """Devuelve una copia RGB con el texto sobre una banda semitransparente."""
-    text = (text or "").strip() or DEFAULT_TEXT
+def stamp(img: Image.Image, position: str = "bottom_right", opacity: float = 0.7) -> Image.Image:
+    """Devuelve una copia RGB con «AI generated» sobre una banda semitransparente.
+
+    El texto es FIJO: no hay parámetro para cambiarlo (7.3)."""
+    text = DEFAULT_TEXT
     if position not in POSITIONS:
         position = "bottom_right"
     opacity = min(1.0, max(MIN_OPACITY, float(opacity)))

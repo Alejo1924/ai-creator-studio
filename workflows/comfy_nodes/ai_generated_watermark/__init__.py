@@ -30,7 +30,7 @@ class AIGeneratedWatermark:
         out = []
         for frame in image:  # [H, W, C] float 0..1; sirve para imágenes y fotogramas de video
             arr = (frame.cpu().numpy().clip(0, 1) * 255).astype(np.uint8)
-            res = stamp(Image.fromarray(arr), text, position, opacity)
+            res = stamp(Image.fromarray(arr), position, opacity)  # `text` se ignora: texto fijo
             out.append(torch.from_numpy(np.asarray(res).astype(np.float32) / 255.0))
         return (torch.stack(out),)
 
