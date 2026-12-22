@@ -13,6 +13,10 @@ templates:
   cafe_sip:
     prompt: "the person lifts a coffee cup and looks out the window, soft interior light"
     length: 49
+  # Clip realista del tramo D (MH-296): movimiento mínimo y natural, sin cambiar la cara ni la ropa.
+  natural_idle:
+    prompt: "vertical phone video, photorealistic, the person looks at the camera, small natural head turn and tilt, soft natural blinking, gentle breathing with subtle shoulder and chest movement, a faint smile, hair barely moving, natural daylight, steady handheld phone realism, same face and outfit throughout"
+    length: 65
   # Movimientos de estilo celular (MH-221). La identidad viene de la foto aprobada.
   phone_room_turn:
     prompt: "vertical phone video in a bright bedroom with natural window light, the person turns naturally toward the camera and laughs softly, handheld phone realism"

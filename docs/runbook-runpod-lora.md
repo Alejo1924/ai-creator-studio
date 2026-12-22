@@ -54,11 +54,25 @@ python -m core.backends.ledger record A 1.62 `
 
 ## Tramo A — dataset en el sistema (cap 2,0; ≈ 0,9-1,5 [E], 1-1,5 h)
 - **Imagen y modelo (decisión: opción a):** imagen base `infra/comfyui-docker` SIN modelos (no hay
-  imagen con FLUX publicada) + network volume con `flux1-dev.safetensors` (gated en HF; lo descarga
-  el dueño al volume, en `/runpod-volume/models`). Es el mismo volume que A y C ya necesitan, así que
-  no se hornea nada en la imagen. Antes de A, comprobar que el volume tiene el modelo.
-- Pod 4090 con ComfyUI + FLUX.1-dev (`image_sfw_v1`, con marca «AI generated»). Tarifa 0,89 USD/h
+  imagen con FLUX publicada) + network volume con **`flux1-dev-fp8.safetensors`** en
+  `/runpod-volume/models/checkpoints` [V, huggingface.co/Comfy-Org/flux1-dev, 2026-12-22: no es
+  gated; licencia «flux-1-dev-non-commercial»: el dueño debe revisar sus términos antes de usar las
+  imágenes comercialmente]. Es un checkpoint todo-en-uno (con CLIP y VAE): el `flux1-dev.safetensors`
+  oficial de BFL (gated) solo trae el modelo de difusión y **no carga con `CheckpointLoaderSimple`**
+  (haría falta ampliar `ALLOWED_CLASSES`, que requiere revisión de compliance). El volume es el que
+  A y C ya necesitan: no se hornea nada en la imagen. Antes de A, comprobar que el modelo está.
+- **Workflow sin LoRA:** `image_sfw_step1_v1` (checkpoint fp8, 768×1344 vertical, marca «AI
+  generated»). `image_sfw_v1` (con `LoraLoader`) solo vale tras el tramo C.
+- Pod 4090 con ComfyUI + FLUX.1-dev (`image_sfw_step1_v1`, con marca «AI generated»). Tarifa 0,89 USD/h
   [V, runpod.io/pricing 2026-12-20], facturación por segundo [V, docs.runpod.io/pods/pricing].
+- **Realismo fotográfico (opción A del dueño: como las referencias, no foto animada ni estilo IA).**
+  Fuente ÚNICA de texto: `core/prompts/ariana_images.yaml` (`descriptor` + `style` + `negative`);
+  `core.backends.step1` y las plantillas lo leen de ahí, no se copia a mano. El estilo pide: foto
+  vertical de celular 9:16, luz natural de ventana, momento espontáneo, poros y textura de piel
+  visibles, imperfecciones sutiles, algo de grano y poca profundidad de campo. Negativos: cartoon,
+  anime, ilustración, 3D/CGI, piel plástica/cerosa/retocada, look doll, filtro de belleza, HDR,
+  luz de estudio/ring light, manos/dedos mal, texto. Con CFG 3,5 en el KSampler el negativo SÍ actúa
+  en este workflow. Si salen caras «lisas», subir pasos a 30-35 antes que cambiar el descriptor.
 - 60-100 candidatas por **jobs del sistema** (prompt de `core/prompts`/descriptor fijo → Compliance
   Gate → `audit_log` con prompt, seed, modelo y backend). Nada fuera del sistema: la hoja de
   referencia (gpt-image) es solo especificación visual y no entra al dataset ni a ningún workflow.
@@ -98,9 +112,29 @@ python run.py `
 ## Tramo D — clip I2V de 3-5 s desde un asset aprobado (cap 1,0)
 - Solo desde un asset `approved` del sistema (`run_i2v`: regex + approved_inputs; sale a `pending/`
   con marca, revisión humana antes de aprobar). Plantillas de `workflows/motion.yaml`.
+- **Clip realista:** plantilla `natural_idle` (4 s = 65 frames a 16 fps, vertical): giro e
+  inclinación leves de cabeza, parpadeo suave, respiración con movimiento sutil de hombros, media
+  sonrisa, pelo casi quieto, luz natural y mismo rostro y ropa. Sin baile ni movimientos amplios
+  (deforman la cara). Criterio: el dueño ve el clip en el panel; rostro estable y sin parpadeo
+  de luz o «temblor» de textura de piel.
 - ≈ 0,07-0,18 por clip [E]; el grueso es descargar los modelos Wan (decenas de GB [E]): con el
   volumen ya montado baja el costo. Si no hay modelos Wan en el volumen, el cap de 1,0 puede
   no alcanzar: pedir otro día/otra aprobación.
+
+## Reporte de gasto real por tramo (obligatorio, en el comentario de la tarjeta del tramo)
+Al cerrar cada tramo (MH-294 Paso 1, MH-295 A, MH-296 C/D), un comentario con esta tabla:
+
+| Campo | Contenido |
+|---|---|
+| tramo / pod_id / volume | `paso1`, `A`, `C1`, `C2`, `D` y los ids |
+| estimado del código | `estimated_usd` del informe de `run_pod_with_cap` |
+| gasto real | `provider_billing` de la API **y** la cifra de la consola de RunPod (si difieren, manda la consola) |
+| volume | USD/h × horas vivo (se suma a mano al libro) |
+| libro | salida de `ledger status` tras `record` (total y de hoy) |
+| topes | sigue ≤ 3 por job, ≤ 5 el día, ≤ 15 total |
+| apagado | pod terminado y volume/pods vistos en la consola |
+
+Registrar SIEMPRE el gasto real (no el estimado) con `ledger record`. Nunca incluir la clave.
 
 ## Siempre
 - Terminar el pod, comprobar la consola (pods **y volúmenes**), registrar en el libro, comentar
