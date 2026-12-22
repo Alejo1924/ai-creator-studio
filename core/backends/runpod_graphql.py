@@ -36,6 +36,7 @@ class RunPodGraphQLApi(RunPodApi):
         self, api_key: str, *, base_url: str = GRAPHQL_BASE, client: httpx.Client | None = None
     ) -> None:
         super().__init__(api_key, base_url=base_url, client=client)
+        self.docker_args = ""  # comando de arranque del pod (lo fija step1; vacío = el de la imagen)
 
     def __repr__(self) -> str:
         return "RunPodGraphQLApi()"
@@ -63,7 +64,8 @@ class RunPodGraphQLApi(RunPodApi):
             f"gpuTypeId: {_lit(GPU_4090)}, gpuCount: 1, cloudType: ALL, "
             f"containerDiskInGb: {int(disk_gb)}, volumeInGb: 0, "
             f"ports: {_lit(','.join(ports or ['8188/http']))}"
-            "}) { id costPerHr desiredStatus } }"
+            + (f", dockerArgs: {_lit(self.docker_args)}" if self.docker_args else "")
+            + "}) { id costPerHr desiredStatus } }"
         )
         pod = self._gql(q).get("podFindAndDeployOnDemand") or {}
         return {"id": pod.get("id"), "cost": pod.get("costPerHr"), "status": "PROVISIONING"}

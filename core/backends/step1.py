@@ -11,7 +11,11 @@ Ariana por el Compliance Gate → bajarla → terminar el pod → consultar el g
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
+import re
+import shlex
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -20,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import yaml
 
 from core.backends import RunPodPodBackend
 from core.backends.factory import build_runpod_backend
@@ -27,21 +32,27 @@ from core.backends.runpod_graphql import RunPodGraphQLApi
 from core.backends.runpod_lifecycle import HARD_CAP_USD, RunPodApi, run_pod_with_cap
 from core.comfy import load_workflow
 from core.compliance.gate import JobRequest
+from core.prompts import TEMPLATES_DIR
 
-# Descriptor fijo vigente (MH-208 / PERSONA.md): adulta, SFW. Una sola escena neutra.
-DESCRIPTOR = (
-    "pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, "
-    "dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, "
-    "athletic slim build, balanced proportions, medium bust, medium rounded hips"
-)
+# Descriptor, estilo realista y negativos: ÚNICA fuente = core/prompts/ariana_images.yaml
+# (MH-208 / PERSONA.md): adulta, SFW. Una sola escena neutra, resultado fotográfico.
+_IMG = yaml.safe_load((TEMPLATES_DIR / "ariana_images.yaml").read_text(encoding="utf-8"))
+DESCRIPTOR = " ".join(str(_IMG["descriptor"]).split())
+STYLE = " ".join(str(_IMG["style"]).split())
+NEGATIVE = " ".join(str(_IMG["negative"]).split())
 SCENE = "standing at a sunny cafe terrace, wearing a white linen shirt and jeans, candid smile"
-PROMPT = f"{DESCRIPTOR}, {SCENE}, natural light, photorealistic"
+PROMPT = f"{DESCRIPTOR}, {SCENE}, {STYLE}"
+# Sin LoRA todavía (se entrena en el tramo C): checkpoint FLUX fp8 todo-en-uno, vertical 768x1344.
+WORKFLOW = "image_sfw_step1_v1"
 JOB = JobRequest("sfw", PROMPT, apparent_age_min=28)
 PROXY = "https://{pod_id}-8188.proxy.runpod.net"  # convención del proxy HTTP de RunPod
 
 
 def _workflow() -> dict[str, Any]:
-    return load_workflow("image_sfw_v1", {"Positive": {"text": PROMPT}, "Sampler": {"seed": 7}})
+    return load_workflow(
+        WORKFLOW,
+        {"Positive": {"text": PROMPT}, "Negative": {"text": NEGATIVE}, "Sampler": {"seed": 7}},
+    )
 
 
 def dry_run(out: Path) -> dict[str, Any]:
@@ -65,20 +76,93 @@ def _wait_comfy(url: str, timeout_s: float, poll_s: float = 5.0) -> None:
     raise TimeoutError("ComfyUI no respondió dentro del tiempo permitido")
 
 
-def execute(api: RunPodApi, image: str, out: Path) -> dict[str, Any]:
+# --- Nodo de watermark en el arranque del pod (MH-294; revisión de compliance/arquitectura) ---
+NODE_DIR = Path(__file__).resolve().parents[2] / "workflows/comfy_nodes/ai_generated_watermark"
+NODE_FILES = ("__init__.py", "stamp.py")
+NODE_CLASS = "AIGeneratedWatermark"
+MODEL_FILE = "flux1-dev-fp8.safetensors"
+MODEL_URL = "https://huggingface.co/Comfy-Org/flux1-dev/resolve/main/" + MODEL_FILE
+FORBIDDEN_NODES = re.compile(r"reactor|faceswap|face_swap|instantid|pulid|facefusion|insightface|ipadapter",
+                             re.IGNORECASE)
+_DIR_RE = re.compile(r"^/[A-Za-z0-9_./-]{1,100}$")
+
+
+def node_bundle(node_dir: Path | None = None) -> dict[str, dict[str, str]]:
+    """Archivos del nodo leídos del repo con su sha256. Si falta alguno: error y NO se crea el pod."""
+    bundle: dict[str, dict[str, str]] = {}
+    for name in NODE_FILES:
+        f = (node_dir or NODE_DIR) / name
+        if not f.is_file():
+            raise FileNotFoundError(f"falta el nodo de watermark en el repo: {name}")
+        raw = f.read_bytes()
+        bundle[name] = {"sha256": hashlib.sha256(raw).hexdigest(),
+                        "b64": base64.b64encode(raw).decode("ascii")}
+    return bundle
+
+
+def start_command(bundle: dict[str, dict[str, str]], comfy_dir: str = "/workspace/ComfyUI") -> str:
+    """Comando de arranque: escribe el nodo (base64), baja el modelo fp8 si falta y lanza ComfyUI."""
+    if not _DIR_RE.match(comfy_dir):
+        raise ValueError("comfy_dir inválido")
+    nd = f"{comfy_dir}/custom_nodes/ai_generated_watermark"
+    ck = f"{comfy_dir}/models/checkpoints"
+    steps = [f"mkdir -p {nd} {ck}"]
+    steps += [f"echo {b['b64']} | base64 -d > {nd}/{name}" for name, b in bundle.items()]
+    steps.append(f"[ -f {ck}/{MODEL_FILE} ] || curl -fL --retry 3 -o {ck}/{MODEL_FILE} {MODEL_URL}")
+    steps.append(f"cd {comfy_dir} && exec python main.py --listen 0.0.0.0 --port 8188")
+    return "bash -c " + shlex.quote(" && ".join(steps))
+
+
+def check_pod_nodes(object_info: Mapping[str, Any]) -> None:
+    """Exige el nodo de marca cargado y ningún nodo de face swap; si no, error (el pod se apaga)."""
+    if NODE_CLASS not in object_info:
+        raise RuntimeError(f"{NODE_CLASS} no está cargado en el pod: no se envía ningún prompt")
+    bad = sorted(n for n in object_info if FORBIDDEN_NODES.search(str(n)))
+    if bad:
+        raise RuntimeError("nodos de face swap/referencias presentes en el pod: " + ", ".join(bad[:5]))
+
+
+def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], Any] | None = None) -> None:
+    """Guarda SOLO la versión con marca de respaldo (core/media). Nunca deja la copia sin marca."""
+    from core.media.watermark import apply_watermark, has_watermark
+
+    mark = watermarker or (lambda src, out: apply_watermark(src, out))
+    tmp = dest.with_name(f".{dest.stem}.raw{dest.suffix}")
+    tmp.write_bytes(data)
+    try:
+        mark(tmp, dest)
+        if watermarker is None and not has_watermark(dest):
+            raise RuntimeError("no se pudo verificar la marca: la imagen se descarta")
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+    finally:
+        tmp.unlink(missing_ok=True)  # la copia sin marca no se conserva
+
+
+def execute(
+    api: RunPodApi, image: str, out: Path, *, comfy_dir: str = "/workspace/ComfyUI",
+    watermarker: Callable[[Path, Path], Any] | None = None,
+) -> dict[str, Any]:
     started = datetime.now(UTC)
+    bundle = node_bundle()  # si falta el nodo, aborta aquí: no se crea ningún pod
+    if isinstance(api, RunPodGraphQLApi):
+        api.docker_args = start_command(bundle, comfy_dir)
 
     def work(pod_id: str, remaining: float) -> int:
         url = PROXY.format(pod_id=pod_id)
         t0 = time.monotonic()
         _wait_comfy(url, remaining)
+        with httpx.Client(base_url=url, timeout=60.0) as c:
+            info = c.get("/object_info").json()
+        check_pod_nodes(info)  # antes de enviar el prompt
         left = remaining - (time.monotonic() - t0)
         backend = RunPodPodBackend("step1", url, client=httpx.Client(base_url=url, timeout=30.0))
         backend._client.timeout = max(1.0, left)  # no puede pasar del tope duro
         _, images = backend.run_workflow(_workflow(), JOB)  # el Gate corre antes del POST
         out.mkdir(parents=True, exist_ok=True)
         for i, data in enumerate(images):
-            (out / f"step1_{i}.png").write_bytes(data)  # prueba técnica: no es asset aprobado
+            mark_and_save(data, out / f"step1_{i}.png", watermarker)  # prueba técnica, no asset
         return len(images)
 
     balance_before = _balance(api)  # el pod se termina SIEMPRE dentro de run_pod_with_cap (finally)
@@ -104,6 +188,8 @@ def execute(api: RunPodApi, image: str, out: Path) -> dict[str, Any]:
         "balance_before": balance_before,
         "balance_after": balance_after,
         "cap_usd": HARD_CAP_USD,
+        "node_sha256": {name: b["sha256"] for name, b in bundle.items()},
+        "model": MODEL_FILE,
     }
 
 

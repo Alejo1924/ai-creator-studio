@@ -7,10 +7,14 @@ descriptor: >-
   dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair,
   athletic slim build, balanced proportions, medium bust, medium rounded hips
 style: >-
-  vertical phone photo, natural window light, candid phone realism, natural skin texture,
-  relaxed natural pose, photorealistic
+  vertical smartphone photo, 9:16, natural window daylight, soft natural shadows,
+  candid unposed moment, visible skin pores and fine natural skin texture,
+  subtle imperfections, a few flyaway hairs, slight film grain, shallow depth of field,
+  realistic photograph
 negative: >-
-  cartoon, 3d render, plastic skin, deformed hands, extra fingers, blurry, text,
+  cartoon, anime, illustration, painting, 3d render, cgi, plastic skin, waxy skin,
+  airbrushed, overly smooth skin, doll-like, beauty filter, oversaturated, hdr,
+  studio lighting, ring light, deformed hands, extra fingers, blurry, text,
   distorted face, extra limbs, cropped, low quality
 templates:
   room_selfie:
