@@ -13,6 +13,26 @@ def test_prompt_is_sfw_adult_and_passes_blocklist() -> None:
     assert "adult woman" in step1.PROMPT and "larger bust" not in step1.PROMPT
 
 
+def test_realism_prompt_single_descriptor_and_workflow() -> None:
+    import yaml
+
+    from core.comfy import load_workflow
+    from core.prompts import TEMPLATES_DIR
+
+    y = yaml.safe_load((TEMPLATES_DIR / "ariana_images.yaml").read_text("utf-8"))
+    assert step1.PROMPT.startswith(" ".join(y["descriptor"].split()))  # descriptor único
+    for term in ("smartphone", "natural window daylight", "skin texture", "9:16"):
+        assert term in step1.PROMPT
+    for term in ("plastic skin", "airbrushed", "cgi", "anime"):
+        assert term in step1.NEGATIVE
+    assert find_violations(step1.NEGATIVE) == []
+    wf = load_workflow(step1.WORKFLOW)  # sin LoRA ni face swap; marca dentro del workflow
+    classes = {n["class_type"] for n in wf.values()}
+    assert "LoraLoader" not in classes and "AIGeneratedWatermark" in classes
+    latent = next(n for n in wf.values() if n["class_type"] == "EmptyLatentImage")["inputs"]
+    assert latent["height"] > latent["width"]  # vertical
+
+
 def test_dry_run_uses_mock_no_network(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert step1.main(["--image", "x", "--out", str(tmp_path / "o")], {"RUNPOD_API_KEY": "k"}) == 0
     assert '"mock": true' in capsys.readouterr().out

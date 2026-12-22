@@ -20,27 +20,34 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import yaml
 
 from core.backends import RunPodPodBackend
 from core.backends.factory import build_runpod_backend
 from core.backends.runpod_lifecycle import HARD_CAP_USD, RunPodApi, run_pod_with_cap
 from core.comfy import load_workflow
 from core.compliance.gate import JobRequest
+from core.prompts import TEMPLATES_DIR
 
-# Descriptor fijo vigente (MH-208 / PERSONA.md): adulta, SFW. Una sola escena neutra.
-DESCRIPTOR = (
-    "pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, "
-    "dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, "
-    "athletic slim build, balanced proportions, medium bust, medium rounded hips"
-)
+# Descriptor, estilo realista y negativos: ÚNICA fuente = core/prompts/ariana_images.yaml
+# (MH-208 / PERSONA.md): adulta, SFW. Una sola escena neutra, resultado fotográfico.
+_IMG = yaml.safe_load((TEMPLATES_DIR / "ariana_images.yaml").read_text(encoding="utf-8"))
+DESCRIPTOR = " ".join(str(_IMG["descriptor"]).split())
+STYLE = " ".join(str(_IMG["style"]).split())
+NEGATIVE = " ".join(str(_IMG["negative"]).split())
 SCENE = "standing at a sunny cafe terrace, wearing a white linen shirt and jeans, candid smile"
-PROMPT = f"{DESCRIPTOR}, {SCENE}, natural light, photorealistic"
+PROMPT = f"{DESCRIPTOR}, {SCENE}, {STYLE}"
+# Sin LoRA todavía (se entrena en el tramo C): checkpoint FLUX fp8 todo-en-uno, vertical 768x1344.
+WORKFLOW = "image_sfw_step1_v1"
 JOB = JobRequest("sfw", PROMPT, apparent_age_min=28)
 PROXY = "https://{pod_id}-8188.proxy.runpod.net"  # convención del proxy HTTP de RunPod
 
 
 def _workflow() -> dict[str, Any]:
-    return load_workflow("image_sfw_v1", {"Positive": {"text": PROMPT}, "Sampler": {"seed": 7}})
+    return load_workflow(
+        WORKFLOW,
+        {"Positive": {"text": PROMPT}, "Negative": {"text": NEGATIVE}, "Sampler": {"seed": 7}},
+    )
 
 
 def dry_run(out: Path) -> dict[str, Any]:
