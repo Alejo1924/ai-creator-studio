@@ -72,6 +72,15 @@ class RunPodApi:
         if r.status_code not in (200, 202, 204, 404):
             raise RuntimeError(f"terminar pod falló: {r.status_code}")
 
+    def list_pods(self) -> list[dict[str, Any]]:
+        """GET /v2/pods (solo lectura, no gasta). Respuesta documentada: {"pods": [...], ...}."""
+        r = self._http.get("/pods")
+        if r.status_code != 200:
+            raise RuntimeError(f"listar pods falló: {r.status_code}")
+        body = r.json()
+        pods = body if isinstance(body, list) else body.get("pods", [])
+        return [p for p in pods if isinstance(p, dict)]
+
     def terminate_by_name(self, name: str) -> list[str]:
         """Termina todos los pods cuyo nombre coincida (para pods huérfanos sin id)."""
         r = self._http.get("/pods")

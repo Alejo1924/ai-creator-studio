@@ -18,6 +18,50 @@ def test_dry_run_uses_mock_no_network(tmp_path: Path, capsys: pytest.CaptureFixt
     assert '"mock": true' in capsys.readouterr().out
 
 
+def test_check_auth_is_read_only_and_never_prints_key(capsys: pytest.CaptureFixture[str]) -> None:
+    import httpx
+
+    from core.backends.runpod_lifecycle import RunPodApi
+
+    seen: list[tuple[str, str, str]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((req.method, req.url.host, req.url.path))
+        return httpx.Response(200, json={"pods": [{"id": "p1", "name": "otro"}]})
+
+    def factory(key: str) -> RunPodApi:
+        c = httpx.Client(transport=httpx.MockTransport(handler), base_url="https://api.runpod.io/v2",
+                         headers={"Authorization": f"Bearer {key}"})
+        return RunPodApi(key, client=c)
+
+    assert step1.main(["--check-auth"], {"RUNPOD_API_KEY": "SECRETO123"}, factory) == 0
+    out = capsys.readouterr()
+    assert "SECRETO123" not in out.out + out.err and '"auth_ok": true' in out.out
+    assert seen == [("GET", "api.runpod.io", "/v2/pods")]  # solo lectura, host/ruta v2 documentados
+
+
+def test_check_auth_no_key_and_bad_key(capsys: pytest.CaptureFixture[str]) -> None:
+    import httpx
+
+    from core.backends.runpod_lifecycle import RunPodApi
+
+    assert step1.main(["--check-auth"], {}) == 2  # sin clave no llama a RunPod
+
+    def factory(key: str) -> RunPodApi:
+        c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(401)),
+                         base_url="https://api.runpod.io/v2")
+        return RunPodApi(key, client=c)
+
+    assert step1.main(["--check-auth"], {"RUNPOD_API_KEY": "k"}, factory) == 1
+    assert '"auth_ok": false' in capsys.readouterr().out
+
+
+def test_base_url_is_documented_v2_host() -> None:
+    from core.backends.runpod_lifecycle import BASE_URL
+
+    assert BASE_URL == "https://api.runpod.io/v2"
+
+
 def test_execute_refused_without_owner_approval_or_key(tmp_path: Path) -> None:
     base = ["--image", "x", "--out", str(tmp_path), "--execute"]
     assert step1.main(base, {"RUNPOD_API_KEY": "k"}) == 2  # sin --owner-approved

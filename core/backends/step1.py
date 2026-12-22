@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -102,14 +102,39 @@ def execute(api: RunPodApi, image: str, out: Path) -> dict[str, Any]:
     }
 
 
-def main(argv: Sequence[str], env: Mapping[str, str]) -> int:
+def check_auth(env: Mapping[str, str], api_factory: Callable[[str], RunPodApi] = RunPodApi) -> int:
+    """Prueba de autenticación SOLO LECTURA (GET /v2/pods). Imprime estado y nº de pods; nunca la clave."""
+    key = (env.get("RUNPOD_API_KEY") or "").strip()
+    if not key:
+        print("RUNPOD_API_KEY vacía en el entorno: no se llama a RunPod.", file=sys.stderr)
+        return 2
+    try:
+        pods = api_factory(key).list_pods()
+    except Exception as e:  # noqa: BLE001 - se informa el tipo/estado, nunca cabeceras ni clave
+        print(json.dumps({"auth_ok": False, "error": str(e)[:200]}))
+        return 1
+    print(json.dumps({"auth_ok": True, "pods": len(pods), "pod_names": [p.get("name") for p in pods]}))
+    return 0
+
+
+def main(
+    argv: Sequence[str],
+    env: Mapping[str, str],
+    api_factory: Callable[[str], RunPodApi] = RunPodApi,
+) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
-    p.add_argument("--image", required=True, help="imagen de contenedor con ComfyUI (la elige Coulson)")
+    p.add_argument("--image", default="", help="imagen de contenedor con ComfyUI (la elige Coulson)")
     p.add_argument("--out", default="step1_out")
     p.add_argument("--execute", action="store_true")
     p.add_argument("--owner-approved", action="store_true")
+    p.add_argument("--check-auth", action="store_true",
+                   help="solo lectura: GET /v2/pods para probar la clave; no crea nada ni gasta")
     a = p.parse_args(list(argv))
     out = Path(a.out)
+    if a.check_auth:
+        return check_auth(env, api_factory)
+    if not a.image:
+        p.error("--image es obligatorio (salvo con --check-auth)")
     if not a.execute:
         print(json.dumps(dry_run(out)))
         return 0
@@ -120,7 +145,7 @@ def main(argv: Sequence[str], env: Mapping[str, str]) -> int:
     if not key:
         print("RUNPOD_API_KEY vacía en el entorno: no se ejecuta (usa el simulacro).", file=sys.stderr)
         return 2
-    report = execute(RunPodApi(key), a.image, out)
+    report = execute(api_factory(key), a.image, out)
     print(json.dumps(report, default=str))
     return 0 if report["terminated"] and not report["errors"] else 1
 
