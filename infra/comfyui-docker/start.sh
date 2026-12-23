@@ -47,7 +47,28 @@ studio:
   upscale_models: upscale_models
 EOF
   ls -1 "$ROOT/checkpoints" 2>/dev/null | sed 's/^/checkpoint: /'
-  [ -f "$ROOT/checkpoints/flux1-dev-fp8.safetensors" ] || echo "WARN: falta checkpoints/flux1-dev-fp8.safetensors (ComfyUI arranca igual, pero image_sfw_v1 fallará)"
+  CKPT="$ROOT/checkpoints/flux1-dev-fp8.safetensors"
+  if [ ! -f "$CKPT" ]; then
+    echo "WARN: falta checkpoints/flux1-dev-fp8.safetensors (ComfyUI arranca igual, pero image_sfw_v1 fallará)"
+  elif [ -n "${FLUX_FP8_SHA256:-}" ]; then
+    # Fijación del modelo: el hash esperado lo rellena el dueño (variable del pod, no es secreto).
+    # Calcular el sha256 de ~17 GB cuesta tiempo de pod: el resultado se cachea junto al archivo.
+    expected="$(echo "$FLUX_FP8_SHA256" | tr 'A-F' 'a-f')"
+    size="$(stat -c %s "$CKPT")"
+    if [ "$(cat "$CKPT.verified" 2>/dev/null)" = "$expected:$size" ]; then
+      echo "Modelo verificado antes (cache): sha256 coincide"
+    else
+      echo "Verificando sha256 de flux1-dev-fp8.safetensors (puede tardar unos minutos)..."
+      actual="$(sha256sum "$CKPT" | cut -d' ' -f1)"
+      if [ "$actual" != "$expected" ]; then
+        echo "FATAL: sha256 del modelo NO coincide (esperado $expected, real $actual). Abortando."; exit 1
+      fi
+      echo "$expected:$size" > "$CKPT.verified" 2>/dev/null || true
+      echo "Modelo verificado: sha256 coincide"
+    fi
+  else
+    echo "WARN: FLUX_FP8_SHA256 vacío: el modelo NO se verifica por sha256"
+  fi
 else
   echo "WARN: no hay network volume montado ni MODELS_ROOT; ComfyUI arranca sin modelos"
 fi

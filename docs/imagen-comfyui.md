@@ -32,6 +32,25 @@ Pasos (los ejecuta el dueño en la consola de RunPod; coste recurrente del volum
 2. Lanzar un pod barato con el volume montado y descargar el checkpoint (17,2 GB, Comfy-Org/flux1-dev, licencia no comercial de FLUX.1-dev) a `/workspace/models/checkpoints/flux1-dev-fp8.safetensors`. Si pide token de Hugging Face, lo escribe el dueño en el pod, nunca por chat.
 3. Apagar ese pod. Los pods siguientes montan el mismo volume y no vuelven a descargar.
 
+### Fijar el modelo por sha256
+
+Para que ningún pod arranque con un archivo distinto del aprobado, el dueño fija el hash. **No se incluye ningún hash en el repo**: lo calcula el dueño una sola vez sobre el archivo que descargó y lo guarda como variable del pod `FLUX_FP8_SHA256` (no es un secreto). En PowerShell, si tiene el archivo en su PC:
+
+```powershell
+Get-FileHash `
+  -Algorithm SHA256 `
+  -Path .\flux1-dev-fp8.safetensors | Select-Object -ExpandProperty Hash
+```
+
+Si solo está en el volume, desde un pod con el volume montado (terminal del pod, no PowerShell): `sha256sum /workspace/models/checkpoints/flux1-dev-fp8.safetensors`. Contrasta el resultado con el que publica la página de Hugging Face del archivo (Comfy-Org/flux1-dev → archivo → «SHA256») antes de darlo por bueno.
+
+Al arrancar, `start.sh` compara: si `FLUX_FP8_SHA256` está definida y el hash **no coincide**, aborta (`FATAL: sha256 del modelo NO coincide`) y ComfyUI no se lanza; si coincide, deja un archivo `.verified` junto al modelo (hash + tamaño) para no recalcular en los pods siguientes; si está vacía, avisa `WARN: ... NO se verifica` y arranca. Ojo: calcular el hash de ~17 GB cuesta tiempo de pod la primera vez (unos minutos según el disco).
+
+## Descarga de la imagen desde GHCR: público o privado
+
+- **Público (recomendado para el Paso 1):** la imagen no contiene modelos, claves ni datos del personaje (solo ComfyUI, el nodo de watermark y dependencias). RunPod hace `pull` sin credenciales y el código actual de `core/backends` ya funciona tal cual. En GitHub: Packages → `acs-comfyui` → Package settings → Change visibility → Public.
+- **Privado:** RunPod sí puede bajar imágenes privadas de GHCR con «Container Registry Auth» (credencial con usuario de GitHub y un token con permiso `read:packages`, que el dueño crea en la consola de RunPod o con su API, nunca por chat). Pero `core/backends/runpod_lifecycle.py` hoy **no envía** ningún campo de credencial al crear el pod (solo `image`), así que habría que añadirlo (el nombre exacto del campo, `containerRegistryAuthId`, hay que verificarlo en el esquema vigente de `POST /pods`) y probarlo.
+
 ## Construir y publicar la imagen (lo hace el dueño)
 
 Opción botón: GitHub → Actions → **Publicar imagen ComfyUI (manual)** → Run workflow (tag `1.0.0`, ComfyUI `v0.49.0`). Con `gh` en PowerShell:

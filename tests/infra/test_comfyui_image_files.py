@@ -1,4 +1,5 @@
 """La imagen de ComfyUI debe traer ComfyUI instalado, logs a archivo+stdout y healthcheck."""
+import hashlib
 import os
 import subprocess
 import sys
@@ -44,7 +45,10 @@ def test_start_blocks_face_swap_nodes() -> None:
 
 # --- Comportamiento real de start.sh (con un ComfyUI falso) ---------------------------------
 def _run_start(
-    tmp_path: Path, nodes: list[str], with_watermark: bool = True
+    tmp_path: Path,
+    nodes: list[str],
+    with_watermark: bool = True,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     comfy = tmp_path / "ComfyUI"
     (comfy / "custom_nodes").mkdir(parents=True)
@@ -62,6 +66,7 @@ def _run_start(
         "COMFYUI_DIR": str(comfy),
         "LOG_DIR": str(tmp_path / "logs"),
         "PORT": "8188",
+        **(extra_env or {}),
     }
     return subprocess.run(
         ["bash", str(START_SH)], env=env, capture_output=True, text=True, timeout=60, check=False
@@ -83,6 +88,37 @@ def test_start_aborts_on_face_swap_nodes(tmp_path: Path, bad: str) -> None:
     res = _run_start(tmp_path, [bad])
     assert res.returncode != 0
     assert "FAKE_COMFY_STARTED" not in res.stdout
+
+
+def _models(tmp_path: Path, content: bytes = b"modelo de prueba") -> tuple[Path, str]:
+    root = tmp_path / "models"
+    (root / "checkpoints").mkdir(parents=True)
+    (root / "checkpoints" / "flux1-dev-fp8.safetensors").write_bytes(content)
+    return root, hashlib.sha256(content).hexdigest()
+
+
+def test_model_hash_match_launches_and_caches(tmp_path: Path) -> None:
+    root, digest = _models(tmp_path)
+    env = {"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": digest.upper()}
+    res = _run_start(tmp_path, [], extra_env=env)
+    assert res.returncode == 0, res.stdout
+    assert "FAKE_COMFY_STARTED" in res.stdout and "Modelo verificado" in res.stdout
+    assert (root / "checkpoints" / "flux1-dev-fp8.safetensors.verified").is_file()
+
+
+def test_model_hash_mismatch_aborts(tmp_path: Path) -> None:
+    root, _ = _models(tmp_path)
+    env = {"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": "0" * 64}
+    res = _run_start(tmp_path, [], extra_env=env)
+    assert res.returncode != 0
+    assert "NO coincide" in res.stdout and "FAKE_COMFY_STARTED" not in res.stdout
+
+
+def test_model_hash_unset_warns_and_launches(tmp_path: Path) -> None:
+    root, _ = _models(tmp_path)
+    res = _run_start(tmp_path, [], extra_env={"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": ""})
+    assert res.returncode == 0
+    assert "NO se verifica" in res.stdout and "FAKE_COMFY_STARTED" in res.stdout
 
 
 def test_start_aborts_without_watermark_node(tmp_path: Path) -> None:
