@@ -40,5 +40,15 @@ def test_constraints_pin_kitchen_and_fix_h11_conflict() -> None:
     assert "constraints.txt" in DOCKERFILE
 
 
+def test_publish_ghcr_permissions_login_and_tags() -> None:
+    assert PUBLISH.count("packages: write") >= 2 and PUBLISH.count("contents: read") >= 2
+    assert "username: ${{ github.actor }}" in PUBLISH
+    assert "password: ${{ secrets.GITHUB_TOKEN }}" in PUBLISH
+    assert "${GITHUB_REPOSITORY_OWNER,,}" in PUBLISH  # minúsculas
+    assert "org.opencontainers.image.source=" in PUBLISH
+    assert "sha-${GITHUB_SHA::7}" in PUBLISH
+    assert PUBLISH.index("smoke_comfyui.sh") < PUBLISH.index("docker push")
+
+
 def test_watermark_still_required_in_image() -> None:
     assert "ai_generated_watermark/__init__.py" in DOCKERFILE

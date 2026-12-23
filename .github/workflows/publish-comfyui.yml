@@ -19,6 +19,9 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - name: Guarda sección 7.2 (sin face swap)
@@ -42,14 +45,23 @@ jobs:
             [[ "$v" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Valor no válido: use solo A-Z a-z 0-9 . _ -"; exit 1; }
           done
           owner="${GITHUB_REPOSITORY_OWNER,,}"
-          img="ghcr.io/${owner}/acs-comfyui:${TAG}"
+          repo_img="ghcr.io/${owner}/acs-comfyui"          # siempre en minúsculas
+          img="${repo_img}:${TAG}"
+          sha_img="${repo_img}:sha-${GITHUB_SHA::7}"       # tag inmutable por commit, además del manual
+          # La etiqueta `source` vincula el paquete a este repo en GHCR (da acceso de Actions al crearlo).
           docker build \
             --build-arg COMFYUI_REF="$COMFYUI_REF" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             -f infra/comfyui-docker/Dockerfile \
-            -t "$img" .
+            -t "$img" -t "$sha_img" .
           # Prueba de humo: ComfyUI carga todos los nodos (incluido el de watermark) en CPU y sale.
           # Si falla, no se publica.
           # (el runner no tiene GPU: el script deshabilita triton solo en la prueba, ver smoke_comfyui.sh)
           bash infra/scripts/smoke_comfyui.sh "$img"
-          docker push "$img"
-          echo "Imagen publicada: $img" >> "$GITHUB_STEP_SUMMARY"
+          if ! docker push "$img"; then
+            echo "::error::GHCR rechazó el push (denied). Si el paquete acs-comfyui ya existe, en GitHub: Packages > acs-comfyui > Package settings > Manage Actions access > Add Repository > ai-creator-studio con rol Write (ver docs/imagen-comfyui.md)."
+            exit 1
+          fi
+          docker push "$sha_img"
+          echo "Imagen publicada: $img y $sha_img" >> "$GITHUB_STEP_SUMMARY"
