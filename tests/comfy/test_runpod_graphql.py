@@ -151,7 +151,7 @@ def test_step1_execute_reports_balance_before_after(tmp_path: Any) -> None:
     orig = s.run_pod_with_cap
     s.run_pod_with_cap = fake_run  # type: ignore[assignment]
     try:
-        rep = s.execute(g.api(), "img", tmp_path)
+        rep = s.execute(g.api(), "img", tmp_path, model_revision="e" * 40)
     finally:
         s.run_pod_with_cap = orig
     assert rep["balance_before"]["clientBalance"] == 9.5 == rep["balance_after"]["clientBalance"]

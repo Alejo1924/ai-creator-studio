@@ -83,7 +83,24 @@ NODE_CLASS = "AIGeneratedWatermark"
 COMFY_REPO = "https://github.com/comfyanonymous/ComfyUI"
 COMFY_TAG = "v0.49.0"  # release verificada 2026-12-22: trae WanImageToVideo, CreateVideo y SaveVideo
 MODEL_FILE = "flux1-dev-fp8.safetensors"
-MODEL_URL = "https://huggingface.co/Comfy-Org/flux1-dev/resolve/main/" + MODEL_FILE
+MODEL_REPO_URL = "https://huggingface.co/Comfy-Org/flux1-dev/resolve"
+_REVISION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+_MOVING_REFS = {"main", "master", "head"}
+
+
+def check_model_revision(revision: str | None) -> str:
+    """HF_MODEL_REVISION es obligatoria y fija (commit o tag): sin valor por defecto ni ramas móviles."""
+    rev = (revision or "").strip()
+    if not rev:
+        raise ValueError("falta HF_MODEL_REVISION (o --hf-model-revision): commit/tag fijo del modelo en "
+                         "Hugging Face; no se crea ningún pod")
+    if not _REVISION_RE.match(rev) or rev.lower() in _MOVING_REFS:
+        raise ValueError("HF_MODEL_REVISION inválida: usa un commit o tag fijo (no main/master/HEAD)")
+    return rev
+
+
+def model_url(revision: str) -> str:
+    return f"{MODEL_REPO_URL}/{check_model_revision(revision)}/{MODEL_FILE}"
 FORBIDDEN_NODES = re.compile(r"reactor|faceswap|face_swap|instantid|pulid|facefusion|insightface|ipadapter",
                              re.IGNORECASE)
 _DIR_RE = re.compile(r"^/[A-Za-z0-9_./-]{1,100}$")
@@ -102,10 +119,12 @@ def node_bundle(node_dir: Path | None = None) -> dict[str, dict[str, str]]:
     return bundle
 
 
-def start_command(bundle: dict[str, dict[str, str]], comfy_dir: str = "/workspace/ComfyUI") -> str:
+def start_command(bundle: dict[str, dict[str, str]], comfy_dir: str = "/workspace/ComfyUI",
+                  *, model_revision: str) -> str:
     """Comando de arranque: escribe el nodo (base64), baja el modelo fp8 si falta y lanza ComfyUI."""
     if not _DIR_RE.match(comfy_dir):
         raise ValueError("comfy_dir inválido")
+    url = model_url(model_revision)
     nd = f"{comfy_dir}/custom_nodes/ai_generated_watermark"
     ck = f"{comfy_dir}/models/checkpoints"
     steps = [
@@ -119,7 +138,7 @@ def start_command(bundle: dict[str, dict[str, str]], comfy_dir: str = "/workspac
     steps += [f"echo {b['b64']} | base64 -d > {nd}/{name}" for name, b in bundle.items()]
     steps.append(
         f"[ -f {ck}/{MODEL_FILE} ] || {{ code=$(curl -sSL --retry 3 -o {ck}/{MODEL_FILE} "
-        f"-w '%{{http_code}}' {MODEL_URL}); [ \"$code\" = 200 ] || "
+        f"-w '%{{http_code}}' {url}); [ \"$code\" = 200 ] || "
         "{ echo DESCARGA_MODELO_FALLO_HTTP_$code; rm -f " + f"{ck}/{MODEL_FILE}" + "; exit 1; }; }"
     )
     steps.append(f"cd {comfy_dir} && exec python main.py --listen 0.0.0.0 --port 8188")
@@ -167,11 +186,13 @@ def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], A
 def execute(
     api: RunPodApi, image: str, out: Path, *, comfy_dir: str = "/workspace/ComfyUI",
     watermarker: Callable[[Path, Path], Any] | None = None, cap_usd: float = HARD_CAP_USD,
+    model_revision: str,
 ) -> dict[str, Any]:
     started = datetime.now(UTC)
+    revision = check_model_revision(model_revision)  # sin revisión fija: error antes de crear el pod
     bundle = node_bundle()  # si falta el nodo, aborta aquí: no se crea ningún pod
     if isinstance(api, RunPodGraphQLApi):
-        api.docker_args = start_command(bundle, comfy_dir)
+        api.docker_args = start_command(bundle, comfy_dir, model_revision=revision)
 
     def work(pod_id: str, remaining: float) -> int:
         url = PROXY.format(pod_id=pod_id)
@@ -215,6 +236,7 @@ def execute(
         "cap_usd": cap_usd,
         "node_sha256": {name: b["sha256"] for name, b in bundle.items()},
         "model": MODEL_FILE,
+        "model_revision": revision,
     }
 
 
@@ -264,6 +286,9 @@ def main(
     p.add_argument("--cap-usd", type=float, default=HARD_CAP_USD,
                    help=f"tope duro en USD (defecto {HARD_CAP_USD}; máx {MAX_CAP_USD}; "
                         f"> {HARD_CAP_USD} exige --owner-approved)")
+    p.add_argument("--hf-model-revision", default=None,
+                   help="commit/tag fijo del modelo en Hugging Face (o variable HF_MODEL_REVISION); "
+                        "obligatorio con --execute, sin valor por defecto")
     p.add_argument("--check-auth", action="store_true",
                    help="solo lectura: lista pods (y saldo) para probar la clave; no crea nada ni gasta")
     p.add_argument("--api", choices=sorted(FACTORIES), default="graphql",
@@ -289,11 +314,16 @@ def main(
         print(f"Falta --owner-approved: el dueño debe aprobar el gasto (tope {a.cap_usd} USD).",
               file=sys.stderr)
         return 2
+    try:
+        revision = check_model_revision(a.hf_model_revision or env.get("HF_MODEL_REVISION"))
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     key = (env.get("RUNPOD_API_KEY") or "").strip()
     if not key:
         print("RUNPOD_API_KEY vacía en el entorno: no se ejecuta (usa el simulacro).", file=sys.stderr)
         return 2
-    report = execute(api_factory(key), a.image, out, cap_usd=a.cap_usd)
+    report = execute(api_factory(key), a.image, out, cap_usd=a.cap_usd, model_revision=revision)
     print(json.dumps(report, default=str))
     return 0 if report["terminated"] and not report["errors"] else 1
 
