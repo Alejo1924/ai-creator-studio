@@ -1,5 +1,6 @@
 """La imagen de ComfyUI debe traer ComfyUI instalado, logs a archivo+stdout y healthcheck."""
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -104,6 +105,76 @@ def test_model_hash_match_launches_and_caches(tmp_path: Path) -> None:
     assert res.returncode == 0, res.stdout
     assert "FAKE_COMFY_STARTED" in res.stdout and "Modelo verificado" in res.stdout
     assert (root / "checkpoints" / "flux1-dev-fp8.safetensors.verified").is_file()
+
+
+def test_verified_cache_key_has_hash_size_mtime(tmp_path: Path) -> None:
+    root, digest = _models(tmp_path)
+    ckpt = root / "checkpoints" / "flux1-dev-fp8.safetensors"
+    res = _run_start(tmp_path, [], extra_env={"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": digest})
+    assert res.returncode == 0
+    parts = (root / "checkpoints" / "flux1-dev-fp8.safetensors.verified").read_text().strip().split(":")
+    assert parts == [digest, str(ckpt.stat().st_size), str(int(ckpt.stat().st_mtime))]
+
+
+def test_changed_mtime_forces_reverification(tmp_path: Path) -> None:
+    root, digest = _models(tmp_path)
+    ckpt = root / "checkpoints" / "flux1-dev-fp8.safetensors"
+    env = {"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": digest}
+    assert _run_start(tmp_path, [], extra_env=env).returncode == 0
+    os.utime(ckpt, (1_000_000_000, 1_000_000_000))  # misma sustancia, otra fecha
+    res = _run_start_again(tmp_path, env)
+    assert "Verificando sha256" in res.stdout  # la caché ya no vale
+
+
+def _run_start_again(tmp_path: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    # Segunda ejecución sobre el mismo árbol (el ComfyUI falso ya existe).
+    full = {
+        **os.environ,
+        "PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}",
+        "COMFYUI_DIR": str(tmp_path / "ComfyUI"),
+        "LOG_DIR": str(tmp_path / "logs"),
+        "PORT": "8188",
+        **env,
+    }
+    return subprocess.run(["bash", str(START_SH)], env=full, capture_output=True, text=True,
+                          timeout=60, check=False)
+
+
+def test_tofu_observes_without_verifying(tmp_path: Path) -> None:
+    root, digest = _models(tmp_path)
+    ck = root / "checkpoints"
+    env = {"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": "", "FLUX_FP8_TOFU": "1"}
+    res = _run_start(tmp_path, [], extra_env=env)
+    assert res.returncode == 0, res.stdout
+    assert f"sha256 observado={digest}" in res.stdout and "NO VERIFICADO" in res.stdout
+    assert "FAKE_COMFY_STARTED" in res.stdout
+    data = json.loads((ck / "flux1-dev-fp8.safetensors.tofu").read_text())
+    assert data["sha256"] == digest and data["status"] == "unverified"
+    assert not (ck / "flux1-dev-fp8.safetensors.verified").exists()  # TOFU nunca crea .verified
+    # segunda vez: reutiliza el hash observado (no recalcula)
+    res2 = _run_start_again(tmp_path, env)
+    assert "calculando sha256" not in res2.stdout and digest in res2.stdout
+
+
+def test_tofu_off_by_default_keeps_warning(tmp_path: Path) -> None:
+    root, _ = _models(tmp_path)
+    res = _run_start(tmp_path, [], extra_env={"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": ""})
+    assert "NO se verifica" in res.stdout
+    assert not (root / "checkpoints" / "flux1-dev-fp8.safetensors.tofu").exists()
+
+
+def test_strict_hash_wins_over_tofu(tmp_path: Path) -> None:
+    root, _ = _models(tmp_path)
+    env = {"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": "0" * 64, "FLUX_FP8_TOFU": "1"}
+    res = _run_start(tmp_path, [], extra_env=env)
+    assert res.returncode != 0 and "NO coincide" in res.stdout
+    assert not (root / "checkpoints" / "flux1-dev-fp8.safetensors.tofu").exists()
+
+
+def test_docs_pin_hf_revision_and_state_tofu_rule() -> None:
+    docs = (D.parents[1] / "docs" / "imagen-comfyui.md").read_text()
+    assert "HF_MODEL_REVISION" in docs and "resolve/main" not in docs.replace("nunca `resolve/main`", "")
+    assert "no se usa para dataset, entrenamiento ni assets reales" in docs
 
 
 def test_model_hash_mismatch_aborts(tmp_path: Path) -> None:

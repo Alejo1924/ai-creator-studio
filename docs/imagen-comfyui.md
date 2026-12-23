@@ -29,7 +29,13 @@ El modelo **no va dentro de la imagen**. Estructura que espera ComfyUI (la raíz
 
 Pasos (los ejecuta el dueño en la consola de RunPod; coste recurrente del volume: ver MH-294):
 1. Storage → New Network Volume, de ≥ 25 GB, **en el mismo datacenter** que el pod.
-2. Lanzar un pod barato con el volume montado y descargar el checkpoint (17,2 GB, Comfy-Org/flux1-dev, licencia no comercial de FLUX.1-dev) a `/workspace/models/checkpoints/flux1-dev-fp8.safetensors`. Si pide token de Hugging Face, lo escribe el dueño en el pod, nunca por chat.
+2. Lanzar un pod barato con el volume montado y descargar el checkpoint (17,2 GB, Comfy-Org/flux1-dev, licencia no comercial de FLUX.1-dev) a `/workspace/models/checkpoints/flux1-dev-fp8.safetensors`, **siempre fijando la revisión (commit) de Hugging Face, nunca `resolve/main`**. El commit lo elige el dueño en la página del repo (pestaña «Files» → «History» → copiar el hash del commit) y lo pasa en `HF_MODEL_REVISION`; no hay valor por defecto y el comando falla si falta:
+   ```
+   : "${HF_MODEL_REVISION:?define HF_MODEL_REVISION con el commit de Hugging Face}"
+   curl -L --fail -o /workspace/models/checkpoints/flux1-dev-fp8.safetensors \
+     "https://huggingface.co/Comfy-Org/flux1-dev/resolve/${HF_MODEL_REVISION}/flux1-dev-fp8.safetensors"
+   ```
+   Si pide token de Hugging Face, lo escribe el dueño en el pod, nunca por chat.
 3. Apagar ese pod. Los pods siguientes montan el mismo volume y no vuelven a descargar.
 
 ### Fijar el modelo por sha256
@@ -45,6 +51,21 @@ Get-FileHash `
 Si solo está en el volume, desde un pod con el volume montado (terminal del pod, no PowerShell): `sha256sum /workspace/models/checkpoints/flux1-dev-fp8.safetensors`. Contrasta el resultado con el que publica la página de Hugging Face del archivo (Comfy-Org/flux1-dev → archivo → «SHA256») antes de darlo por bueno.
 
 Al arrancar, `start.sh` compara: si `FLUX_FP8_SHA256` está definida y el hash **no coincide**, aborta (`FATAL: sha256 del modelo NO coincide`) y ComfyUI no se lanza; si coincide, deja un archivo `.verified` junto al modelo (hash + tamaño) para no recalcular en los pods siguientes; si está vacía, avisa `WARN: ... NO se verifica` y arranca. Ojo: calcular el hash de ~17 GB cuesta tiempo de pod la primera vez (unos minutos según el disco).
+
+### Modo «confianza en el primer uso» (TOFU), solo si aún no hay hash
+
+Si el dueño todavía no tiene el hash, puede arrancar con `FLUX_FP8_TOFU=1` y `FLUX_FP8_SHA256` vacía. `start.sh` calcula el sha256 **una vez**, lo escribe en el log (`TOFU: sha256 observado=… estado=NO VERIFICADO`) y en `flux1-dev-fp8.safetensors.tofu` (JSON con hash, tamaño, mtime y `"status":"unverified"`). **Nunca crea `.verified` por esta vía.** Sin `FLUX_FP8_TOFU=1`, avisa como antes. Si `FLUX_FP8_SHA256` está definida, manda la verificación estricta (aborta si no coincide) y TOFU se ignora. La caché `.verified` usa la clave `hash:tamaño:mtime`: si el archivo cambia o se sustituye, se vuelve a verificar.
+
+**Sin confirmación del dueño, ese checkpoint no se usa para dataset, entrenamiento ni assets reales.** Para confirmarlo (en el servidor, con la base de datos configurada; la decisión debe llevar el nombre de una persona):
+
+```powershell
+python -m apps.common.model_pin observe /ruta/flux1-dev-fp8.safetensors.tofu
+python -m apps.common.model_pin confirm <sha256> `
+  --actor <nombre-del-dueño> `
+  --note "coincide con el sha256 publicado en Hugging Face"
+```
+
+(`reject` en lugar de `confirm` si no coincide). Todo queda en `audit_log` (solo inserción): `model.hash_observed` con estado `unverified`, y luego `model.hash_confirmed` o `model.hash_rejected`. Confirmar **no** modifica el modelo: después el dueño fija `FLUX_FP8_SHA256` con ese hash para pasar al modo estricto. El código que quiera usar el checkpoint debe consultar `apps.common.model_pin.is_model_confirmed`.
 
 ## Descarga de la imagen desde GHCR: público o privado
 
