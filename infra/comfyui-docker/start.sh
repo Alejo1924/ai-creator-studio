@@ -47,7 +47,51 @@ studio:
   upscale_models: upscale_models
 EOF
   ls -1 "$ROOT/checkpoints" 2>/dev/null | sed 's/^/checkpoint: /'
-  [ -f "$ROOT/checkpoints/flux1-dev-fp8.safetensors" ] || echo "WARN: falta checkpoints/flux1-dev-fp8.safetensors (ComfyUI arranca igual, pero image_sfw_v1 fallará)"
+  CKPT="$ROOT/checkpoints/flux1-dev-fp8.safetensors"
+  if [ ! -f "$CKPT" ]; then
+    echo "WARN: falta checkpoints/flux1-dev-fp8.safetensors (ComfyUI arranca igual, pero image_sfw_v1 fallará)"
+  elif [ -n "${FLUX_FP8_SHA256:-}" ]; then
+    # Fijación del modelo: el hash esperado lo rellena el dueño (variable del pod, no es secreto).
+    # Calcular el sha256 de ~17 GB cuesta tiempo de pod: el resultado se cachea junto al archivo.
+    expected="$(echo "$FLUX_FP8_SHA256" | tr 'A-F' 'a-f')"
+    size="$(stat -c %s "$CKPT")"
+    mtime="$(stat -c %Y "$CKPT")"
+    # Clave de caché hash:tamaño:mtime: si el archivo se modifica o sustituye, se vuelve a verificar.
+    if [ "$(cat "$CKPT.verified" 2>/dev/null)" = "$expected:$size:$mtime" ]; then
+      echo "Modelo verificado antes (cache): sha256 coincide"
+    else
+      [ -f "$CKPT.verified" ] && echo "AVISO: el modelo cambió (tamaño o mtime) respecto a la última verificación: se recalcula el sha256"
+      echo "Verificando sha256 de flux1-dev-fp8.safetensors (puede tardar unos minutos)..."
+      actual="$(sha256sum "$CKPT" | cut -d' ' -f1)"
+      if [ "$actual" != "$expected" ]; then
+        echo "FATAL: sha256 del modelo NO coincide (esperado $expected, real $actual). Abortando."; exit 1
+      fi
+      echo "$expected:$size:$mtime" > "$CKPT.verified" 2>/dev/null || true
+      echo "Modelo verificado: sha256 coincide"
+    fi
+  elif [ "${FLUX_FP8_TOFU:-}" = "1" ]; then
+    # Modo «confianza en el primer uso» (TOFU), explícito. Solo OBSERVA el hash: nunca crea .verified.
+    # El estado queda NO VERIFICADO hasta que el dueño lo confirme (docs/imagen-comfyui.md) y rellene
+    # FLUX_FP8_SHA256. Mientras tanto el checkpoint no se usa para dataset, entrenamiento ni assets reales.
+    size="$(stat -c %s "$CKPT")"
+    mtime="$(stat -c %Y "$CKPT")"
+    TOFU="$CKPT.tofu"
+    seen="$(sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*"size":\([0-9]*\).*"mtime":\([0-9]*\).*/\1:\2:\3/p' "$TOFU" 2>/dev/null)"
+    if [ -n "$seen" ] && [ "${seen#*:}" = "$size:$mtime" ]; then
+      observed="${seen%%:*}"
+    else
+      if [ -n "$seen" ]; then
+        echo "AVISO: el tamaño o el mtime del modelo cambió desde la observación anterior (hash previo ${seen%%:*}): se recalcula y se SOBRESCRIBE el .tofu; el estado vuelve a NO VERIFICADO y hay que reconfirmar"
+      fi
+      echo "TOFU: calculando sha256 una vez (puede tardar unos minutos)..."
+      observed="$(sha256sum "$CKPT" | cut -d' ' -f1)"
+      printf '{"file":"flux1-dev-fp8.safetensors","sha256":"%s","size":%s,"mtime":%s,"status":"unverified"}\n' \
+        "$observed" "$size" "$mtime" > "$TOFU" 2>/dev/null || echo "WARN: no se pudo escribir $TOFU"
+    fi
+    echo "TOFU: sha256 observado=$observed estado=NO VERIFICADO (no usar para dataset, entrenamiento ni assets reales hasta que el dueño lo confirme)"
+  else
+    echo "WARN: FLUX_FP8_SHA256 vacío: el modelo NO se verifica por sha256"
+  fi
 else
   echo "WARN: no hay network volume montado ni MODELS_ROOT; ComfyUI arranca sin modelos"
 fi
