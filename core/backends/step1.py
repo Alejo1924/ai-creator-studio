@@ -19,6 +19,7 @@ import shlex
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -55,12 +56,64 @@ def _workflow() -> dict[str, Any]:
     )
 
 
-def dry_run(out: Path) -> dict[str, Any]:
+# --- Multivariante A/B (MH-317): N variantes en un solo pod con el workflow v2 ---
+VARIANT_WORKFLOW = "image_sfw_step1_v2"  # FluxGuidance + AIGeneratedWatermark obligatorio
+GUIDANCE_RANGE = (2.2, 3.0)
+MAX_VARIANTS = 4
+DEFAULT_VARIANT_COUNT = 4
+STOP_MARGIN = 1.25  # se para si lo que queda de tope no alcanza para otra variante (x tiempo medio)
+_WF_DIR: Path | None = None  # solo para tests
+_VNAME_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+
+
+@dataclass(frozen=True)
+class Variant:
+    name: str
+    guidance: float
+    seed: int = 7  # misma semilla: la comparación A/B varía solo el guidance
+
+    def __post_init__(self) -> None:
+        if not _VNAME_RE.match(self.name):
+            raise ValueError(f"nombre de variante inválido: {self.name!r}")
+        lo, hi = GUIDANCE_RANGE
+        if isinstance(self.guidance, bool) or not lo <= float(self.guidance) <= hi:
+            raise ValueError(f"guidance fuera de [{lo}, {hi}]: {self.guidance}")
+        if isinstance(self.seed, bool) or not 0 <= int(self.seed) < 2**32:
+            raise ValueError("seed inválida")
+
+
+DEFAULT_VARIANTS = (
+    Variant("g22", 2.2), Variant("g26", 2.6), Variant("g28", 2.8), Variant("g30", 3.0),
+)
+
+
+def default_variants(n: int) -> list[Variant]:
+    if not 1 <= n <= MAX_VARIANTS:
+        raise ValueError(f"--variants debe estar entre 1 y {MAX_VARIANTS}")
+    return list(DEFAULT_VARIANTS[:n])
+
+
+def variant_workflow(v: Variant) -> dict[str, Any]:
+    """Workflow v2 con los parámetros de la variante; load_workflow valida nodos prohibidos y
+    el nodo de marca (la marca no admite params). Sin el archivo v2 falla antes de crear el pod."""
+    return load_workflow(
+        VARIANT_WORKFLOW,
+        {"Positive": {"text": PROMPT}, "Negative": {"text": NEGATIVE},
+         "Sampler": {"seed": int(v.seed)}, "Guidance": {"guidance": float(v.guidance)}},
+        directory=_WF_DIR,
+    )
+
+
+def dry_run(out: Path, variants: Sequence[Variant] | None = None) -> dict[str, Any]:
     """Mismo flujo del Gate y del workflow, contra el mock: no sale a la red."""
     b = build_runpod_backend("runpod_pod", "step1-mock", "mock://", {})
-    _, data = b.run_workflow(_workflow(), JOB)
+    total = 0
+    for wf in [variant_workflow(v) for v in variants] if variants else [_workflow()]:
+        _, data = b.run_workflow(wf, JOB)  # cada variante pasa por el Gate
+        total += len(data)
     out.mkdir(parents=True, exist_ok=True)
-    return {"mode": "dry-run", "mock": True, "images": len(data), "spent_usd": 0.0}
+    return {"mode": "dry-run", "mock": True, "images": total, "spent_usd": 0.0,
+            "variants": [v.name for v in variants] if variants else None}
 
 
 def _wait_comfy(url: str, timeout_s: float, poll_s: float = 5.0) -> None:
@@ -194,11 +247,17 @@ def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], A
 def execute(
     api: RunPodApi, image: str, out: Path, *, comfy_dir: str = "/workspace/ComfyUI",
     watermarker: Callable[[Path, Path], Any] | None = None, cap_usd: float = HARD_CAP_USD,
-    model_revision: str,
+    model_revision: str, variants: Sequence[Variant] | None = None,
 ) -> dict[str, Any]:
     started = datetime.now(UTC)
     revision = check_model_revision(model_revision)  # sin revisión fija: error antes de crear el pod
+    if variants is not None and not 1 <= len(variants) <= MAX_VARIANTS:
+        raise ValueError(f"máximo {MAX_VARIANTS} variantes")
+    # todos los workflows se validan ANTES de crear el pod (nodos prohibidos, marca obligatoria)
+    planned = [(v, variant_workflow(v)) for v in variants or ()]
     bundle = node_bundle()  # si falta el nodo, aborta aquí: no se crea ningún pod
+    saved: list[dict[str, Any]] = []
+    stopped: list[str] = []
     if isinstance(api, RunPodGraphQLApi):
         api.docker_args = start_command(bundle, comfy_dir, model_revision=revision)
 
@@ -212,11 +271,35 @@ def execute(
         left = remaining - (time.monotonic() - t0)
         backend = RunPodPodBackend("step1", url, client=httpx.Client(base_url=url, timeout=30.0))
         backend._client.timeout = max(1.0, left)  # no puede pasar del tope duro
-        _, images = backend.run_workflow(_workflow(), JOB)  # el Gate corre antes del POST
         out.mkdir(parents=True, exist_ok=True)
-        for i, data in enumerate(images):
-            mark_and_save(data, out / f"step1_{i}.png", watermarker)  # prueba técnica, no asset
-        return len(images)
+        if not planned:
+            _, images = backend.run_workflow(_workflow(), JOB)  # el Gate corre antes del POST
+            for i, data in enumerate(images):
+                mark_and_save(data, out / f"step1_{i}.png", watermarker)  # prueba técnica, no asset
+            return len(images)
+        deadline = t0 + remaining
+        count = 0
+        spent: list[float] = []
+        for v, wf in planned:  # cada variante: Gate antes del POST; un fallo de marca aborta todo
+            left_now = deadline - time.monotonic()
+            if spent and left_now < STOP_MARGIN * (sum(spent) / len(spent)):
+                stopped.append(v.name)  # el tope se acerca: se para y se devuelve lo generado
+                continue
+            backend._client.timeout = max(1.0, left_now)  # no pasa del tope
+            t_v = time.monotonic()
+            _, images = backend.run_workflow(wf, JOB)
+            for i, data in enumerate(images):
+                dest = out / f"step1_{v.name}_{i}.png"  # salida privada: nunca approved/
+                mark_and_save(data, dest, watermarker)  # marca única verificada (huella/respaldo+píxeles)
+                saved.append({"variant": v.name, "guidance": v.guidance, "seed": v.seed,
+                              "file": dest.name, "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()})
+                count += 1
+            spent.append(time.monotonic() - t_v)
+        (out / "variants.json").write_text(json.dumps(
+            {"workflow": VARIANT_WORKFLOW, "prompt": PROMPT, "model": MODEL_FILE,
+             "model_revision": revision, "images": saved, "stopped_by_cap": stopped},
+            indent=2), encoding="utf-8")
+        return count
 
     balance_before = _balance(api)  # el pod se termina SIEMPRE dentro de run_pod_with_cap (finally)
     rep = run_pod_with_cap(api, name="step1-conexion", image=image, work=work,
@@ -245,6 +328,8 @@ def execute(
         "node_sha256": {name: b["sha256"] for name, b in bundle.items()},
         "model": MODEL_FILE,
         "model_revision": revision,
+        "variants": saved or None,
+        "stopped_by_cap": stopped,
     }
 
 
@@ -294,6 +379,9 @@ def main(
     p.add_argument("--cap-usd", type=float, default=HARD_CAP_USD,
                    help=f"tope duro en USD (defecto {HARD_CAP_USD}; máx {MAX_CAP_USD}; "
                         f"> {HARD_CAP_USD} exige --owner-approved)")
+    p.add_argument("--variants", type=int, default=DEFAULT_VARIANT_COUNT,
+                   help=f"A/B de N imágenes (1-{MAX_VARIANTS}, defecto {DEFAULT_VARIANT_COUNT}) con el "
+                        f"workflow v2 y FluxGuidance {GUIDANCE_RANGE[0]}-{GUIDANCE_RANGE[1]} en un solo pod")
     p.add_argument("--hf-model-revision", default=None,
                    help="commit/tag fijo del modelo en Hugging Face (o variable HF_MODEL_REVISION); "
                         "obligatorio con --execute, sin valor por defecto")
@@ -315,8 +403,13 @@ def main(
         print(f"--cap-usd > {HARD_CAP_USD} exige --owner-approved (aprobación explícita del dueño).",
               file=sys.stderr)
         return 2
+    try:
+        variants = default_variants(a.variants)
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     if not a.execute:
-        print(json.dumps(dry_run(out)))
+        print(json.dumps(dry_run(out, variants)))
         return 0
     if not a.owner_approved:
         print(f"Falta --owner-approved: el dueño debe aprobar el gasto (tope {a.cap_usd} USD).",
@@ -331,7 +424,8 @@ def main(
     if not key:
         print("RUNPOD_API_KEY vacía en el entorno: no se ejecuta (usa el simulacro).", file=sys.stderr)
         return 2
-    report = execute(api_factory(key), a.image, out, cap_usd=a.cap_usd, model_revision=revision)
+    report = execute(api_factory(key), a.image, out, cap_usd=a.cap_usd, model_revision=revision,
+                     variants=variants)
     print(json.dumps(report, default=str))
     return 0 if report["terminated"] and not report["errors"] else 1
 
