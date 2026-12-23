@@ -64,15 +64,30 @@ def test_object_info_must_have_watermark_node_and_no_face_swap() -> None:
             step1.check_pod_nodes({"AIGeneratedWatermark": {}, bad: {}})
 
 
+def _png_bytes() -> bytes:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (400, 300), (90, 100, 110)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def test_only_the_marked_copy_is_kept(tmp_path: Path) -> None:
+    from PIL import Image, ImageDraw
+
+    raw = _png_bytes()
     dest = tmp_path / "step1_0.png"
 
     def good(src: Path, out: Path) -> None:
-        assert src.read_bytes() == b"raw"
-        out.write_bytes(b"marked")
+        assert src.read_bytes() == raw
+        img = Image.open(src).convert("RGB")
+        ImageDraw.Draw(img).rectangle((200, 250, 390, 290), fill=(255, 255, 255))  # marca real
+        img.save(out)
 
-    step1.mark_and_save(b"raw", dest, good)
-    assert dest.read_bytes() == b"marked"
+    step1.mark_and_save(raw, dest, good)
+    assert dest.is_file() and dest.read_bytes() != raw
     assert not any(".raw" in p.name for p in tmp_path.iterdir())  # sin copia sin marca
 
     dest2 = tmp_path / "step1_1.png"
@@ -82,9 +97,37 @@ def test_only_the_marked_copy_is_kept(tmp_path: Path) -> None:
         raise RuntimeError("ffmpeg falló")
 
     with pytest.raises(RuntimeError):
-        step1.mark_and_save(b"raw", dest2, boom)
+        step1.mark_and_save(raw, dest2, boom)
     assert not dest2.exists()
     assert not any(".raw" in p.name for p in tmp_path.iterdir())
+
+
+def test_injected_watermarker_that_does_not_mark_is_rejected(tmp_path: Path) -> None:
+    """La verificación por píxeles aplica SIEMPRE, también con watermarker inyectado (§7.3)."""
+    raw = _png_bytes()
+
+    def copies_unmarked(src: Path, out: Path) -> None:
+        out.write_bytes(src.read_bytes())  # sin marca
+
+    def fake_marks(src: Path, out: Path) -> None:
+        out.write_bytes(b"marked")  # ni siquiera es una imagen
+
+    for i, wm in enumerate((copies_unmarked, fake_marks)):
+        dest = tmp_path / f"step1_{i}.png"
+        with pytest.raises(RuntimeError, match="marca"):
+            step1.mark_and_save(raw, dest, wm)
+        assert not dest.exists()
+        assert not any(".raw" in p.name for p in tmp_path.iterdir())
+
+
+def test_mark_and_save_default_marks_by_pixels(tmp_path: Path) -> None:
+    import shutil
+
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg no disponible")
+    dest = tmp_path / "ok.png"
+    step1.mark_and_save(_png_bytes(), dest)
+    assert dest.is_file() and dest.read_bytes() != _png_bytes()
 
 
 def test_object_info_failure_in_work_terminates_pod_without_images(

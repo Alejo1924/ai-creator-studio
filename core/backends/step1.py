@@ -135,16 +135,27 @@ def check_pod_nodes(object_info: Mapping[str, Any]) -> None:
         raise RuntimeError("nodos de face swap/referencias presentes en el pod: " + ", ".join(bad[:5]))
 
 
+def verify_image_marked(raw: Path, marked: Path) -> bool:
+    """PNG/JPG/WebP no conservan el metadato comment: la marca se verifica SIEMPRE por píxeles
+    con Pillow (mismo tamaño y >= 300 px distintos respecto a la copia sin marca). Falla cerrado."""
+    from core.media.image_check import has_image_watermark
+
+    return has_image_watermark(raw, marked)
+
+
 def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], Any] | None = None) -> None:
-    """Guarda SOLO la versión con marca de respaldo (core/media). Nunca deja la copia sin marca."""
-    from core.media.watermark import apply_watermark, has_watermark
+    """Guarda SOLO la versión con marca de respaldo (core/media). Nunca deja la copia sin marca.
+
+    La marca se verifica por píxeles SIEMPRE, también cuando se inyecta un watermarker: uno que
+    no marque de verdad se rechaza y la imagen se descarta (§7.3)."""
+    from core.media.watermark import apply_watermark
 
     mark = watermarker or (lambda src, out: apply_watermark(src, out))
     tmp = dest.with_name(f".{dest.stem}.raw{dest.suffix}")
     tmp.write_bytes(data)
     try:
         mark(tmp, dest)
-        if watermarker is None and not has_watermark(dest):
+        if not verify_image_marked(tmp, dest):
             raise RuntimeError("no se pudo verificar la marca: la imagen se descarta")
     except Exception:
         dest.unlink(missing_ok=True)
