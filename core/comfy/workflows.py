@@ -27,7 +27,7 @@ ALLOWED_CLASSES = frozenset(
     {
         "CheckpointLoaderSimple", "LoraLoader", "CLIPTextEncode", "EmptyLatentImage",
         "KSampler", "VAEDecode", "UNETLoader", "CLIPLoader", "VAELoader",
-        "CreateVideo", WATERMARK_CLASS, *SAVE_CLASSES,
+        "CreateVideo", "FluxGuidance", WATERMARK_CLASS, *SAVE_CLASSES,
     }
 )
 _NAME_RE = re.compile(r"^[a-z0-9_]+$")

@@ -53,8 +53,23 @@ def test_image_templates_pass_blocklist_and_banned_terms() -> None:
 
 def test_image_descriptor_matches_persona_and_is_adult() -> None:
     d = " ".join(_images()["descriptor"].split())
-    assert d.startswith("pers0na_ai,") and "adult woman" in d and "medium bust" in d
+    img = _images()
+    assert img["trigger"] == "pers0na_ai"  # idéntico al de training/lora_plan.yaml
+    assert d.startswith("pers0na_ai,") == bool(img["use_trigger"])  # sin LoRA: sin trigger
+    assert "adult woman in her late twenties" in d and "medium bust" in d
     assert "larger bust" not in d
+
+
+def test_fixed_descriptor_complete_and_style_quality_terms() -> None:
+    img = _images()
+    d = " ".join(img["descriptor"].split())
+    for part in ("oval face", "warm tan skin", "dark brown almond eyes", "small mole under left eye",
+                 "long wavy dark chestnut hair", "athletic slim build", "balanced proportions",
+                 "medium bust", "medium rounded hips"):
+        assert part in d, part
+    s = " ".join(img["style"].split())
+    assert "sharp focus on the subject" in s and "natural colors, neutral white balance" in s
+    assert "film grain" not in s and "shallow depth of field" not in s
 
 
 def test_motion_and_dance_templates_are_sfw_generic() -> None:

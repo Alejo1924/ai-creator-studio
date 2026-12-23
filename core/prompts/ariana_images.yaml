@@ -2,15 +2,20 @@
 # cero con el descriptor fijo + LoRA (trigger pers0na_ai); sin face swap ni referencias de
 # terceros. Estilo del dueño: luz natural, vertical tipo celular, realismo de teléfono.
 # Todo texto pasa por el Compliance Gate. Variables: {{ ... }} (Jinja2).
+# MH-316: el trigger NO va en el descriptor mientras no exista el LoRA (sería una palabra sin
+# significado). Al entrenar el LoRA, anteponer `trigger` IDÉNTICO al del dataset y las captions
+# (training/lora_plan.yaml) y poner use_trigger: true.
+trigger: pers0na_ai
+use_trigger: false
 descriptor: >-
-  pers0na_ai, adult woman in her late twenties, oval face, warm tan skin,
+  adult woman in her late twenties, oval face, warm tan skin,
   dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair,
   athletic slim build, balanced proportions, medium bust, medium rounded hips
 style: >-
   vertical smartphone photo, 9:16, natural window daylight, soft natural shadows,
   candid unposed moment, visible skin pores and fine natural skin texture,
-  subtle imperfections, a few flyaway hairs, slight film grain, shallow depth of field,
-  realistic photograph
+  subtle imperfections, a few flyaway hairs, sharp focus on the subject,
+  background slightly soft, natural colors, neutral white balance, realistic photograph
 negative: >-
   cartoon, anime, illustration, painting, 3d render, cgi, plastic skin, waxy skin,
   airbrushed, overly smooth skin, doll-like, beauty filter, oversaturated, hdr,
