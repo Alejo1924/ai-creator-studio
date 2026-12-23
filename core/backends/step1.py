@@ -165,14 +165,22 @@ def verify_image_marked(raw: Path, marked: Path) -> bool:
 def mark_and_save(data: bytes, dest: Path, watermarker: Callable[[Path, Path], Any] | None = None) -> None:
     """Guarda SOLO la versión con marca de respaldo (core/media). Nunca deja la copia sin marca.
 
-    La marca se verifica por píxeles SIEMPRE, también cuando se inyecta un watermarker: uno que
-    no marque de verdad se rechaza y la imagen se descarta (§7.3)."""
+    La marca se aplica UNA sola vez (MH-315): si la imagen ya sale del workflow con la marca del nodo
+    AIGeneratedWatermark (huella de píxeles exacta), se conserva tal cual y NO se vuelve a marcar.
+    Si no la trae, se aplica el respaldo y se verifica por píxeles SIEMPRE contra la copia sin marca
+    (también con watermarker inyectado: uno que no marque de verdad se rechaza). §7.3."""
+    from core.media.stamp_check import has_workflow_stamp
     from core.media.watermark import apply_watermark
 
     mark = watermarker or (lambda src, out: apply_watermark(src, out))
     tmp = dest.with_name(f".{dest.stem}.raw{dest.suffix}")
     tmp.write_bytes(data)
     try:
+        if has_workflow_stamp(tmp):
+            tmp.replace(dest)  # ya marcada por el workflow: una sola marca
+            if not has_workflow_stamp(dest):
+                raise RuntimeError("no se pudo verificar la marca: la imagen se descarta")
+            return
         mark(tmp, dest)
         if not verify_image_marked(tmp, dest):
             raise RuntimeError("no se pudo verificar la marca: la imagen se descarta")
