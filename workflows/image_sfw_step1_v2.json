@@ -1,0 +1,23 @@
+{
+  "1": {"class_type": "CheckpointLoaderSimple", "_meta": {"title": "Checkpoint"},
+        "inputs": {"ckpt_name": "flux1-dev-fp8.safetensors"}},
+  "3": {"class_type": "CLIPTextEncode", "_meta": {"title": "Positive"},
+        "inputs": {"clip": ["1", 1], "text": ""}},
+  "4": {"class_type": "CLIPTextEncode", "_meta": {"title": "Negative"},
+        "inputs": {"clip": ["1", 1], "text": ""}},
+  "10": {"class_type": "FluxGuidance", "_meta": {"title": "Guidance"},
+         "inputs": {"conditioning": ["3", 0], "guidance": 2.6}},
+  "5": {"class_type": "EmptyLatentImage", "_meta": {"title": "Latent"},
+        "inputs": {"width": 864, "height": 1536, "batch_size": 1}},
+  "6": {"class_type": "KSampler", "_meta": {"title": "Sampler"},
+        "inputs": {"model": ["1", 0], "positive": ["10", 0], "negative": ["4", 0],
+                   "latent_image": ["5", 0], "seed": 0, "steps": 30, "cfg": 1.0,
+                   "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}},
+  "7": {"class_type": "VAEDecode", "_meta": {"title": "Decode"},
+        "inputs": {"samples": ["6", 0], "vae": ["1", 2]}},
+  "8": {"class_type": "AIGeneratedWatermark", "_meta": {"title": "Watermark"},
+        "inputs": {"image": ["7", 0], "text": "AI generated", "position": "bottom_right",
+                   "opacity": 0.7}},
+  "9": {"class_type": "SaveImage", "_meta": {"title": "Save"},
+        "inputs": {"images": ["8", 0], "filename_prefix": "pending/step1"}}
+}
