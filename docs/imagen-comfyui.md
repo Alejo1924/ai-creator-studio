@@ -65,7 +65,7 @@ python -m apps.common.model_pin confirm <sha256> `
   --note "coincide con el sha256 publicado en Hugging Face"
 ```
 
-(`reject` en lugar de `confirm` si no coincide). Todo queda en `audit_log` (solo inserción): `model.hash_observed` con estado `unverified`, y luego `model.hash_confirmed` o `model.hash_rejected`. Confirmar **no** modifica el modelo: después el dueño fija `FLUX_FP8_SHA256` con ese hash para pasar al modo estricto. El código que quiera usar el checkpoint debe consultar `apps.common.model_pin.is_model_confirmed`.
+(`reject` en lugar de `confirm` si no coincide). Todo queda en `audit_log` (solo inserción): `model.hash_observed` con estado `unverified`, y luego `model.hash_confirmed` o `model.hash_rejected`. Confirmar **no** modifica el modelo: después el dueño fija `FLUX_FP8_SHA256` con ese hash para pasar al modo estricto. El código que use el checkpoint para dataset, entrenamiento o assets reales **debe** llamar antes a `apps.common.model_pin.require_model_confirmed(conn, sha256)`, que lanza `ModelNotConfirmed` si el hash no está confirmado. **Estado actual:** esa guarda existe y está probada, pero aún ningún camino de dataset/entrenamiento/assets la llama (esos módulos son de otros agentes: pedido a studio-comfy y studio-backend). Mientras no la llamen, es un **control manual** del dueño, y toda salida generada con un checkpoint no confirmado (incluido el Paso 1) es **solo prueba técnica**: no se aprueba, no se publica y no entra en dataset.
 
 ## Descarga de la imagen desde GHCR: público o privado
 

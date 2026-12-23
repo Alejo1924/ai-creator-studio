@@ -47,6 +47,19 @@ def test_decision_needs_a_person(conn: Any, tmp_path: Path) -> None:
     assert mp.latest_status(conn, SHA) == "unverified"
 
 
+def test_require_model_confirmed_blocks_until_owner_confirms(conn: Any, tmp_path: Path) -> None:
+    with pytest.raises(mp.ModelNotConfirmed, match="nunca observado"):
+        mp.require_model_confirmed(conn, SHA)
+    mp.record_observed(conn, _tofu(tmp_path))
+    with pytest.raises(mp.ModelNotConfirmed, match="unverified"):
+        mp.require_model_confirmed(conn, SHA)
+    mp.record_decision(conn, SHA, "confirmed", "dueno")
+    mp.require_model_confirmed(conn, SHA)  # ya no lanza
+    mp.record_decision(conn, SHA, "rejected", "dueno")
+    with pytest.raises(mp.ModelNotConfirmed, match="rejected"):
+        mp.require_model_confirmed(conn, SHA)
+
+
 def test_invalid_inputs(conn: Any, tmp_path: Path) -> None:
     with pytest.raises(mp.ModelPinError):
         mp.record_observed(conn, _tofu(tmp_path, sha="xyz"))

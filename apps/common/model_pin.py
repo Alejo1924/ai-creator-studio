@@ -91,6 +91,24 @@ def is_model_confirmed(conn: psycopg.Connection[dict[str, Any]], sha256: str) ->
     return latest_status(conn, sha256) == "confirmed"
 
 
+class ModelNotConfirmed(ModelPinError):
+    """El checkpoint no tiene una confirmación del dueño en audit_log."""
+
+
+def require_model_confirmed(conn: psycopg.Connection[dict[str, Any]], sha256: str) -> None:
+    """Guarda para dataset, entrenamiento y assets reales: lanza si el hash no está «confirmed».
+
+    Los caminos que usen el checkpoint para esos fines DEBEN llamarla antes. La salida del Paso 1
+    (hash «unverified») es solo prueba técnica y no pasa esta guarda.
+    """
+    status = latest_status(conn, sha256)
+    if status != "confirmed":
+        raise ModelNotConfirmed(
+            f"checkpoint no confirmado por el dueño (estado: {status or 'nunca observado'}): "
+            "no se usa para dataset, entrenamiento ni assets reales"
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m apps.common.model_pin")
     sub = p.add_subparsers(dest="cmd", required=True)
