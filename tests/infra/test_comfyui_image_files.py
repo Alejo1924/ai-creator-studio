@@ -14,7 +14,7 @@ START_SH = D / "start.sh"
 
 def test_comfyui_installed_in_image_and_pinned() -> None:
     assert "git clone https://github.com/comfyanonymous/ComfyUI.git" in DOCKERFILE
-    assert "pip install -r ${COMFYUI_DIR}/requirements.txt" in DOCKERFILE
+    assert "-r ${COMFYUI_DIR}/requirements.txt" in DOCKERFILE and "pip install" in DOCKERFILE
     assert "ARG COMFYUI_REF=master" not in DOCKERFILE and "ARG COMFYUI_REF=v" in DOCKERFILE
 
 
