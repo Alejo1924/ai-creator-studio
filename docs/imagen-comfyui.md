@@ -43,6 +43,8 @@ gh workflow run publish-comfyui.yml `
   -f comfyui_ref=v0.49.0
 ```
 
+Cada publicación sube dos tags: el elegido (p. ej. `1.0.0`) y `sha-<7 primeros del commit>`. Si el push da `error from registry: denied` con todas las capas «Pushed», el paquete `acs-comfyui` ya existía sin acceso de Actions para este repo: GitHub → su perfil → Packages → `acs-comfyui` → Package settings → «Manage Actions access» → Add Repository → `ai-creator-studio` con rol **Write**, y relanzar el workflow.
+
 Después, GitHub → Packages → `acs-comfyui` → Package settings → visibilidad **Public** (la imagen no lleva modelos ni claves). Imagen: `ghcr.io/alejo1924/acs-comfyui:1.0.0`.
 
 ## Plantilla del pod
