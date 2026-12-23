@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -73,7 +74,7 @@ def test_cap_usd_default_limits_and_owner_approval(
 
     monkeypatch.setattr(step1, "execute", fake_execute)
     base = ["--image", "x", "--out", str(tmp_path), "--execute", "--owner-approved"]
-    env = {"RUNPOD_API_KEY": "k"}
+    env = {"RUNPOD_API_KEY": "k", "HF_MODEL_REVISION": "a" * 40}
     fac = lambda key: object()
     assert step1.main(base, env, fac) == 0 and seen == [0.50]  # type: ignore[arg-type,list-item]
     assert step1.main([*base, "--cap-usd", "1.51"], env, fac) == 2  # type: ignore[arg-type]
@@ -90,3 +91,39 @@ def test_execute_refused_without_owner_approval_or_key(tmp_path: Path) -> None:
     assert step1.main(base, {"RUNPOD_API_KEY": "k"}) == 2  # sin --owner-approved
     assert step1.main([*base, "--owner-approved"], {}) == 2  # sin clave
     assert step1.main([*base, "--owner-approved"], {"RUNPOD_API_KEY": " "}) == 2
+
+
+def test_execute_requires_pinned_hf_revision_before_creating_pod(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    created: list[str] = []
+
+    def factory(key: str) -> object:
+        created.append(key)
+        return object()
+
+    base = ["--image", "x", "--out", str(tmp_path), "--execute", "--owner-approved"]
+    env = {"RUNPOD_API_KEY": "k"}
+    assert step1.main(base, env, factory) == 2  # type: ignore[arg-type]
+    assert "HF_MODEL_REVISION" in capsys.readouterr().err
+    for bad in ("main", "MASTER", "HEAD", "a b", "../x", "x;rm"):
+        assert step1.main([*base, "--hf-model-revision", bad], env, factory) == 2  # type: ignore[arg-type]
+    assert created == []  # nunca se llegó a crear el cliente/pod
+    seen: list[str] = []
+
+    def fake_execute(api: object, image: str, out: Path, **kw: Any) -> dict[str, object]:
+        seen.append(kw["model_revision"])
+        return {"terminated": True, "errors": []}
+
+    monkeypatch.setattr(step1, "execute", fake_execute)
+    assert step1.main([*base, "--hf-model-revision", "v1.0"], env, factory) == 0  # type: ignore[arg-type]
+    assert step1.main(base, {**env, "HF_MODEL_REVISION": "b" * 40}, factory) == 0  # type: ignore[arg-type]
+    assert seen == ["v1.0", "b" * 40]
+
+
+def test_model_url_uses_revision_not_main() -> None:
+    rev = "c" * 40
+    assert step1.model_url(rev).endswith(f"/resolve/{rev}/{step1.MODEL_FILE}")
+    assert "/resolve/main/" not in step1.model_url(rev)
+    with pytest.raises(ValueError):
+        step1.model_url("")

@@ -11,6 +11,8 @@ import pytest
 from core.backends import step1
 from tests.comfy.test_runpod_graphql import Gql
 
+REV = "d" * 40  # commit fijo ficticio de Hugging Face
+
 
 def test_bundle_matches_repo_files_and_start_command_roundtrips() -> None:
     b = step1.node_bundle()
@@ -19,7 +21,9 @@ def test_bundle_matches_repo_files_and_start_command_roundtrips() -> None:
         raw = (step1.NODE_DIR / name).read_bytes()
         assert item["sha256"] == hashlib.sha256(raw).hexdigest()
         assert base64.b64decode(item["b64"]) == raw
-    cmd = step1.start_command(b)
+    with pytest.raises(TypeError):
+        step1.start_command(b)  # type: ignore[call-arg]  # la revisión no tiene valor por defecto
+    cmd = step1.start_command(b, model_revision=REV)
     inner = shlex.split(cmd)
     assert inner[:2] == ["bash", "-c"]
     script = inner[2]
@@ -29,20 +33,29 @@ def test_bundle_matches_repo_files_and_start_command_roundtrips() -> None:
     assert script.startswith("command -v bash curl base64 git python")  # aborta si falta algo
     assert "git clone --depth 1 --branch v0.49.0 https://github.com/comfyanonymous/ComfyUI" in script
     assert "DESCARGA_MODELO_FALLO_HTTP_$code" in script and "[ \"$code\" = 200 ]" in script
+    assert f"/resolve/{REV}/flux1-dev-fp8.safetensors" in script and "/resolve/main/" not in script
     assert "HF_TOKEN" not in script and "Authorization" not in script  # sin tokens en el comando
     assert script.index("git clone") < script.index("base64 -d") < script.index("curl -sSL")
     for item in b.values():
         assert item["b64"] in script
     with pytest.raises(ValueError):
-        step1.start_command(b, "/x; rm -rf /")
+        step1.start_command(b, "/x; rm -rf /", model_revision=REV)
 
 
 def test_missing_node_aborts_before_creating_any_pod(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(step1, "NODE_DIR", tmp_path)  # sin archivos del nodo
     g = Gql()
     with pytest.raises(FileNotFoundError):
-        step1.execute(g.api(), "img", tmp_path / "o")
+        step1.execute(g.api(), "img", tmp_path / "o", model_revision=REV)
     assert g.queries == []  # ni un solo llamado a RunPod
+
+
+def test_missing_revision_aborts_before_creating_any_pod(tmp_path: Path) -> None:
+    g = Gql()
+    for bad in ("", "main"):
+        with pytest.raises(ValueError, match="HF_MODEL_REVISION"):
+            step1.execute(g.api(), "img", tmp_path / "o", model_revision=bad)
+    assert g.queries == []
 
 
 def test_graphql_create_includes_start_command_only_when_set() -> None:
@@ -50,7 +63,7 @@ def test_graphql_create_includes_start_command_only_when_set() -> None:
     api = g.api()
     api.create_pod("n", "img")
     assert "dockerArgs" not in g.queries[0]
-    api.docker_args = step1.start_command(step1.node_bundle())
+    api.docker_args = step1.start_command(step1.node_bundle(), model_revision=REV)
     api.create_pod("n", "img")
     assert "dockerArgs" in g.queries[1] and "volumeInGb: 0" in g.queries[1]
 
@@ -154,7 +167,7 @@ def test_object_info_failure_in_work_terminates_pod_without_images(
     api = g.api()  # el cliente GraphQL (mock) se crea ANTES de sustituir httpx.Client
     monkeypatch.setattr(step1, "_wait_comfy", fake_wait)
     monkeypatch.setattr(step1.httpx, "Client", FakeClient)
-    rep = step1.execute(api, "img", tmp_path / "o")
+    rep = step1.execute(api, "img", tmp_path / "o", model_revision=REV)
     assert g.terminated and rep["terminated"] and rep["images"] is None
     assert any("no está cargado" in e for e in rep["errors"])
     assert not (tmp_path / "o").exists() or not list((tmp_path / "o").glob("step1_*"))
