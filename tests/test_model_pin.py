@@ -60,6 +60,33 @@ def test_require_model_confirmed_blocks_until_owner_confirms(conn: Any, tmp_path
         mp.require_model_confirmed(conn, SHA)
 
 
+def test_new_observe_after_confirm_returns_to_unverified(conn: Any, tmp_path: Path) -> None:
+    mp.record_observed(conn, _tofu(tmp_path))
+    mp.record_decision(conn, SHA, "confirmed", "dueno")
+    mp.require_model_confirmed(conn, SHA)
+    mp.record_observed(conn, _tofu(tmp_path))  # el modelo se volvió a observar (p. ej. cambió el archivo)
+    assert mp.latest_status(conn, SHA) == "unverified"
+    with pytest.raises(mp.ModelNotConfirmed):
+        mp.require_model_confirmed(conn, SHA)
+
+
+def test_observer_cannot_confirm_or_reject(conn: Any, tmp_path: Path) -> None:
+    mp.record_observed(conn, _tofu(tmp_path), actor="ana")
+    for decision in ("confirmed", "rejected"):
+        with pytest.raises(mp.ModelPinError, match="no puede ser quien registró"):
+            mp.record_decision(conn, SHA, decision, "ana")
+    mp.record_decision(conn, SHA, "confirmed", "beto")  # otra persona sí
+    assert mp.is_model_confirmed(conn, SHA)
+
+
+def test_contract_guard_is_exported_for_dataset_training_and_real_assets() -> None:
+    # Contrato: estos flujos deben importar y llamar a esta guarda antes de usar el checkpoint.
+    assert "require_model_confirmed" in mp.__all__ and "ModelNotConfirmed" in mp.__all__
+    assert issubclass(mp.ModelNotConfirmed, mp.ModelPinError)
+    docs = (Path(__file__).resolve().parents[1] / "docs" / "imagen-comfyui.md").read_text()
+    assert "require_model_confirmed" in docs
+
+
 def test_invalid_inputs(conn: Any, tmp_path: Path) -> None:
     with pytest.raises(mp.ModelPinError):
         mp.record_observed(conn, _tofu(tmp_path, sha="xyz"))

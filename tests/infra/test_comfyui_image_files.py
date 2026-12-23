@@ -156,6 +156,29 @@ def test_tofu_observes_without_verifying(tmp_path: Path) -> None:
     assert "calculando sha256" not in res2.stdout and digest in res2.stdout
 
 
+def test_tofu_warns_and_overwrites_when_mtime_changes(tmp_path: Path) -> None:
+    root, digest = _models(tmp_path)
+    ckpt = root / "checkpoints" / "flux1-dev-fp8.safetensors"
+    env = {"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": "", "FLUX_FP8_TOFU": "1"}
+    assert _run_start(tmp_path, [], extra_env=env).returncode == 0
+    ckpt.write_bytes(b"otro contenido distinto")  # cambia contenido, tamaño y mtime
+    new_digest = hashlib.sha256(b"otro contenido distinto").hexdigest()
+    res = _run_start_again(tmp_path, env)
+    assert "AVISO" in res.stdout and "SOBRESCRIBE" in res.stdout and digest in res.stdout
+    data = json.loads((root / "checkpoints" / "flux1-dev-fp8.safetensors.tofu").read_text())
+    assert data["sha256"] == new_digest and data["status"] == "unverified"
+
+
+def test_strict_warns_when_verified_cache_is_stale(tmp_path: Path) -> None:
+    root, digest = _models(tmp_path)
+    ckpt = root / "checkpoints" / "flux1-dev-fp8.safetensors"
+    env = {"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": digest}
+    assert _run_start(tmp_path, [], extra_env=env).returncode == 0
+    os.utime(ckpt, (1_000_000_000, 1_000_000_000))
+    res = _run_start_again(tmp_path, env)
+    assert "AVISO: el modelo cambió" in res.stdout and res.returncode == 0
+
+
 def test_tofu_off_by_default_keeps_warning(tmp_path: Path) -> None:
     root, _ = _models(tmp_path)
     res = _run_start(tmp_path, [], extra_env={"MODELS_ROOT": str(root), "FLUX_FP8_SHA256": ""})

@@ -24,6 +24,11 @@ import psycopg
 
 from apps.common.db import audit, connect
 
+__all__ = [
+    "ModelNotConfirmed", "ModelPinError", "is_model_confirmed", "latest_status", "read_tofu",
+    "record_decision", "record_observed", "require_model_confirmed",
+]
+
 ENTITY = "model_checkpoint"
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 DECISIONS = {"confirm": "confirmed", "reject": "rejected"}
@@ -83,6 +88,15 @@ def record_decision(
     sha = _sha(sha256)
     if latest_status(conn, sha) is None:
         raise ModelPinError("ese sha256 no fue observado: ejecuta primero «observe»")
+    observers = {
+        r["actor"] for r in conn.execute(
+            "SELECT DISTINCT actor FROM audit_log WHERE entity = %s AND entity_id = %s AND action = %s",
+            (ENTITY, sha, "model.hash_observed"),
+        ).fetchall()
+    }
+    if actor.strip() in observers:
+        raise ModelPinError("quien confirma o rechaza no puede ser quien registró la observación "
+                            f"({actor.strip()}): usa el nombre del dueño/revisor, distinto del observador")
     audit(conn, ENTITY, sha, f"model.hash_{decision}", actor.strip(),
           {"status": decision, "note": note})
 

@@ -60,6 +60,7 @@ EOF
     if [ "$(cat "$CKPT.verified" 2>/dev/null)" = "$expected:$size:$mtime" ]; then
       echo "Modelo verificado antes (cache): sha256 coincide"
     else
+      [ -f "$CKPT.verified" ] && echo "AVISO: el modelo cambió (tamaño o mtime) respecto a la última verificación: se recalcula el sha256"
       echo "Verificando sha256 de flux1-dev-fp8.safetensors (puede tardar unos minutos)..."
       actual="$(sha256sum "$CKPT" | cut -d' ' -f1)"
       if [ "$actual" != "$expected" ]; then
@@ -79,6 +80,9 @@ EOF
     if [ -n "$seen" ] && [ "${seen#*:}" = "$size:$mtime" ]; then
       observed="${seen%%:*}"
     else
+      if [ -n "$seen" ]; then
+        echo "AVISO: el tamaño o el mtime del modelo cambió desde la observación anterior (hash previo ${seen%%:*}): se recalcula y se SOBRESCRIBE el .tofu; el estado vuelve a NO VERIFICADO y hay que reconfirmar"
+      fi
       echo "TOFU: calculando sha256 una vez (puede tardar unos minutos)..."
       observed="$(sha256sum "$CKPT" | cut -d' ' -f1)"
       printf '{"file":"flux1-dev-fp8.safetensors","sha256":"%s","size":%s,"mtime":%s,"status":"unverified"}\n' \
