@@ -14,9 +14,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git ffmpeg curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+COPY infra/comfyui-docker/constraints.txt /tmp/constraints.txt
 RUN git clone https://github.com/comfyanonymous/ComfyUI.git ${COMFYUI_DIR} \
     && git -C ${COMFYUI_DIR} checkout ${COMFYUI_REF} \
-    && pip install -r ${COMFYUI_DIR}/requirements.txt
+    && pip install -c /tmp/constraints.txt -r ${COMFYUI_DIR}/requirements.txt \
+    && pip install -c /tmp/constraints.txt "httpcore>=1.0.9" "h11>=0.16" \
+    && (pip check || true)
 
 COPY infra/comfyui-docker/custom_nodes.txt /tmp/custom_nodes.txt
 COPY infra/comfyui-docker/install_nodes.sh infra/comfyui-docker/start.sh /opt/
