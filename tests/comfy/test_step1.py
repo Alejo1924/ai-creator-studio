@@ -6,6 +6,18 @@ from core.backends import step1
 from core.compliance.blocklist import find_violations
 
 
+def test_workflow_v2_flux_guidance_and_mandatory_watermark() -> None:
+    from core.comfy import load_workflow
+
+    wf = load_workflow("image_sfw_step1_v2", {"Positive": {"text": "t"}, "Sampler": {"seed": 1}})
+    kinds = {n["class_type"] for n in wf.values()}
+    assert "FluxGuidance" in kinds and "AIGeneratedWatermark" in kinds
+    sampler = next(n for n in wf.values() if n["_meta"]["title"] == "Sampler")
+    assert sampler["inputs"]["cfg"] == 1.0  # FLUX dev: el guidance va en FluxGuidance
+    guid = next(n for n in wf.values() if n["class_type"] == "FluxGuidance")
+    assert 2.0 <= guid["inputs"]["guidance"] <= 3.2
+
+
 def test_prompt_is_sfw_adult_and_passes_blocklist() -> None:
     assert find_violations(step1.PROMPT) == []
     assert step1.JOB.content_rating == "sfw"
