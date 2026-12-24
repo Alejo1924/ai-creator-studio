@@ -127,20 +127,28 @@ def _dataset_cfg() -> dict[str, Any]:
 
 
 def parse_dataset_ids(spec: str) -> list[str]:
-    """'v01-v08' | 'v01,v03,v10-v12' → ids ordenados sin repetir; máximo 8 por lote (un pod)."""
+    """Ids del yaml: 'v01-v08', 'v01,v03,v10-v12', 'ref_front,ref_back' o mezclas; sin repetir;
+    máximo 8 por lote (un pod). Solo valen ids que existan en dataset.variations (los rangos son
+    de ids vNN); cualquier id desconocido falla ANTES de crear el pod."""
     known = {str(v["id"]) for v in _dataset_cfg()["variations"]}
     ids: list[str] = []
+
+    def add(vid: str) -> None:
+        if vid not in known or not _VNAME_RE.match(vid):
+            raise ValueError(f"variación inexistente o inválida en el yaml: {vid!r}")
+        if vid not in ids:
+            ids.append(vid)
+
     for tok in (t.strip() for t in spec.split(",") if t.strip()):
+        if tok in known:  # id literal (v01, ref_front, ...)
+            add(tok)
+            continue
         lo, sep, hi = tok.partition("-")
-        m1, m2 = _VID_RE.match(lo), _VID_RE.match(hi if sep else lo)
-        if not m1 or not m2 or int(m2.group(1)) < int(m1.group(1)):
-            raise ValueError(f"variación inválida: {tok!r} (usa v01 o v01-v08)")
+        m1, m2 = _VID_RE.match(lo), _VID_RE.match(hi)
+        if not sep or not m1 or not m2 or int(m2.group(1)) < int(m1.group(1)):
+            raise ValueError(f"variación inválida: {tok!r} (usa un id del yaml, p. ej. v01, ref_front, o un rango v01-v08)")
         for n in range(int(m1.group(1)), int(m2.group(1)) + 1):
-            vid = f"v{n:02d}"
-            if vid not in known:
-                raise ValueError(f"variación inexistente en el yaml: {vid}")
-            if vid not in ids:
-                ids.append(vid)
+            add(f"v{n:02d}")
     if not 1 <= len(ids) <= DATASET_BATCH_MAX:
         raise ValueError(f"cada pod admite de 1 a {DATASET_BATCH_MAX} variaciones (lote de {DATASET_BATCH_MAX})")
     return ids
@@ -151,15 +159,20 @@ def dataset_items(ids: Sequence[str]) -> list[DatasetItem]:
     vuelve a correr en cada run_workflow)."""
     from core.compliance.blocklist import find_violations
 
+    order = [str(v["id"]) for v in _dataset_cfg()["variations"]]
     by_id = {str(v["id"]): v for v in _dataset_cfg()["variations"]}
     out: list[DatasetItem] = []
     for vid in ids:
+        if vid not in by_id or not _VNAME_RE.match(vid):
+            raise ValueError(f"variación inexistente o inválida en el yaml: {vid!r}")
         v = by_id[vid]
         prompt, caption = " ".join(str(v["prompt"]).split()), " ".join(str(v["caption"]).split())
         bad = find_violations(prompt) or find_violations(caption)
         if bad:
             raise ValueError(f"{vid}: el prompt/caption no pasa la blocklist; no se crea ningún pod")
-        out.append(DatasetItem(vid, prompt, caption, seed=1000 + int(vid[1:])))
+        # semilla fija y reproducible: vNN → 1000+NN (igual que antes); otros ids → 5000+posición en el yaml
+        seed = 1000 + int(vid[1:]) if _VID_RE.match(vid) else 5000 + order.index(vid)
+        out.append(DatasetItem(vid, prompt, caption, seed=seed))
     return out
 
 

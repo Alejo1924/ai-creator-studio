@@ -43,6 +43,33 @@ def test_parse_ids_ranges_and_limits() -> None:
             step1.parse_dataset_ids(bad)
 
 
+def test_parse_ids_accepts_ref_ids_and_mixes_and_rejects_unknown() -> None:
+    assert step1.parse_dataset_ids("ref_front,ref_back") == ["ref_front", "ref_back"]
+    assert step1.parse_dataset_ids("v01-v03,ref_back,v02,ref_front") == [
+        "v01", "v02", "v03", "ref_back", "ref_front"]
+    for bad in ("ref_side", "ref_front-ref_back", "REF_FRONT", "ref_front;rm", "v01,ref_x",
+                "v01-v08,ref_front"):  # esta última: 9 ids > lote de 8
+        with pytest.raises(ValueError):
+            step1.parse_dataset_ids(bad)
+
+
+def test_ref_items_from_yaml_pass_blocklist_with_stable_seeds() -> None:
+    y = yaml.safe_load((TEMPLATES_DIR / "ariana_images.yaml").read_text("utf-8"))
+    by_id = {v["id"]: v for v in y["dataset"]["variations"]}
+    items = step1.dataset_items(["ref_front", "ref_back", "v01"])
+    assert [i.id for i in items] == ["ref_front", "ref_back", "v01"]
+    assert items[0].prompt == " ".join(by_id["ref_front"]["prompt"].split())
+    for it in items:
+        assert "adult woman in her late twenties" in it.prompt
+        assert find_violations(it.prompt) == [] and find_violations(it.caption) == []
+        job = step1.dataset_job(it)
+        assert job.content_rating == "sfw" and (job.apparent_age_min or 0) >= 28
+    order = [v["id"] for v in y["dataset"]["variations"]]
+    assert items[0].seed == 5000 + order.index("ref_front") and items[2].seed == 1001
+    with pytest.raises(ValueError):
+        step1.dataset_items(["ref_unknown"])  # id desconocido: error antes de cualquier pod
+
+
 def test_items_come_only_from_yaml_and_pass_blocklist() -> None:
     y = yaml.safe_load((TEMPLATES_DIR / "ariana_images.yaml").read_text("utf-8"))
     by_id = {v["id"]: v for v in y["dataset"]["variations"]}
@@ -161,6 +188,39 @@ def test_execute_batch_one_pod_pending_private_with_captions_and_index(
     assert [i["id"] for i in idx["images"]] == ["v01", "v02", "v03"]
     assert all(len(i["sha256"]) == 64 and i["guidance"] == 2.6 and i["prompt"] for i in idx["images"])
     assert idx["stopped_by_cap"] == [] and len(rep["dataset"]) == 3 and rep["variants"] is None
+
+
+def test_execute_ref_ids_in_one_pod_with_captions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    g = Gql()
+    api = g.api()
+    _patch_pod(monkeypatch)
+    items = step1.dataset_items(step1.parse_dataset_ids("ref_front,ref_back"))
+    out = tmp_path / "o"
+    rep = step1.execute(api, "img", out, model_revision=REV, watermarker=_marker, dataset=items,
+                        model_sha256=SHA)
+    assert rep["terminated"] and not rep["errors"] and rep["images"] == 2
+    pend = out / "pending"
+    assert sorted(p.name for p in pend.glob("*.png")) == ["ref_back.png", "ref_front.png"]
+    assert (pend / "ref_front.txt").read_text("utf-8").strip() == items[0].caption
+    idx = json.loads((pend / "dataset.json").read_text("utf-8"))
+    assert [i["id"] for i in idx["images"]] == ["ref_front", "ref_back"]
+    assert [c[1].prompt for c in _FakeBackend.calls] == [i.prompt for i in items]  # Gate por variación
+    assert sum("deployPod" in q or "podFindAndDeployOnDemand" in q for q in g.queries) == 1
+
+
+def test_unknown_id_in_cli_fails_before_any_pod(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    made: list[str] = []
+    env = {"RUNPOD_API_KEY": "k", "HF_MODEL_REVISION": REV, "FLUX_FP8_SHA256": SHA}
+    argv = ["--image", "x", "--out", str(tmp_path), "--dataset", "ref_front,ref_side", "--execute",
+            "--owner-approved"]
+    def factory(key: str) -> Any:
+        made.append(key)
+        return object()
+
+    assert step1.main(argv, env, factory) == 2
+    assert made == [] and "ref_side" in capsys.readouterr().err
+    ok = ["--image", "x", "--out", str(tmp_path), "--dataset", "ref_front,ref_back"]
+    assert step1.main(ok, env) == 0  # simulacro con mock, sin red
 
 
 def test_unmarked_image_aborts_batch_without_leftovers(
