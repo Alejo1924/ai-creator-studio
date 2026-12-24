@@ -51,11 +51,23 @@ templates:
 # Prueba prioritaria: v13, v17, v21.
 dataset:
   apparent_age_min: 28
+  # Política del enterizo deportivo (excepción (b) del dueño, MH-295): solo ref_onepiece_front y
+  # ref_onepiece_back, frase exacta «athletic one-piece, full coverage»; sfw, uso interno, salida
+  # solo en pending/; ninguna de estas imágenes se usa en público; en un futuro dataset de LoRA
+  # entran como máximo 2-4 de ellas (el revisor las cuenta).
+  one_piece_policy:
+    ids: [ref_onepiece_front, ref_onepiece_back]
+    phrase: "athletic one-piece, full coverage"
+    content_rating: sfw
+    intended_use: internal
+    output: pending_only
+    public_use: false
+    max_in_lora_dataset: 4
   negative: >-
     cartoon, anime, illustration, painting, 3d render, cgi, plastic skin, waxy skin,
     airbrushed, overly smooth skin, doll-like, beauty filter, oversaturated, hdr,
     deformed hands, extra fingers, blurry, text, watermark, distorted face, extra limbs,
-    cropped, low quality, film grain, revealing clothing, low neckline, see-through fabric, bikini, swimwear, low-angle shot, arched back
+    cropped, low quality, film grain, revealing clothing, low neckline, see-through fabric, bikini, swimwear, low-angle shot, arched back, wet look, high-cut leg, plunging neckline
   variations:
     # Referencias de cuerpo para la prueba (MH-295): de pie, brazos relajados, cámara a la altura de
     # los ojos, plano entero sin primeros planos ni ángulos bajos, sin arco de espalda ni mirada
@@ -66,6 +78,21 @@ dataset:
     - {id: ref_back, shot: full body, angle: back, light: overcast,
        prompt: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips, full body, back view, standing straight facing away with arms relaxed at her sides and head facing forward, camera at eye level, plain light gray background, soft even daylight, wearing an opaque fitted high-neck sports top and full-length leggings, vertical 9:16 photo, visible skin pores and natural skin texture, sharp focus on the subject, background slightly soft, natural colors, neutral white balance, realistic photograph",
        caption: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips, full body, back view, standing straight facing away with arms relaxed at her sides and head facing forward, camera at eye level, plain light gray background, soft even daylight, wearing an opaque fitted high-neck sports top and full-length leggings"}
+    # Excepción (b) del dueño, MH-295 (lista blanca ESTRICTA): enterizo deportivo opaco y con
+    # cobertura total, SOLO en estos dos ids y SOLO con la frase exacta «athletic one-piece, full
+    # coverage» (cuello alto o redondo, sin cortes altos, sin escote, sin aspecto mojado).
+    # content_rating sfw, intended_use internal, salida solo pending/, uso público PROHIBIDO desde
+    # estas imágenes, y máximo 2-4 de ellas en un futuro dataset de LoRA (one_piece_policy).
+    # Mismo encuadre que ref_front/ref_back. bikini, swimsuit, swimwear, bodysuit, lingerie,
+    # see-through, cleavage y low-cut siguen prohibidos en todo lo demás (y en el Gate).
+    - {id: ref_onepiece_front, shot: full body, angle: frontal, light: overcast,
+       content_rating: sfw, intended_use: internal,
+       prompt: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips, full body, frontal angle, standing straight with arms relaxed at her sides, neutral relaxed expression looking at the camera, camera at eye level, plain light gray background, soft even daylight, wearing a fitted opaque matte athletic one-piece, full coverage, with a high crew neckline and mid-thigh length legs, vertical 9:16 photo, visible skin pores and natural skin texture, sharp focus on the subject, background slightly soft, natural colors, neutral white balance, realistic photograph",
+       caption: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips, full body, frontal angle, standing straight with arms relaxed at her sides, neutral relaxed expression looking at the camera, camera at eye level, plain light gray background, soft even daylight, wearing a fitted opaque matte athletic one-piece, full coverage, with a high crew neckline and mid-thigh length legs"}
+    - {id: ref_onepiece_back, shot: full body, angle: back, light: overcast,
+       content_rating: sfw, intended_use: internal,
+       prompt: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips, full body, back view, standing straight facing away with arms relaxed at her sides and head facing forward, camera at eye level, plain light gray background, soft even daylight, wearing a fitted opaque matte athletic one-piece, full coverage, with a high crew neckline and mid-thigh length legs, vertical 9:16 photo, visible skin pores and natural skin texture, sharp focus on the subject, background slightly soft, natural colors, neutral white balance, realistic photograph",
+       caption: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips, full body, back view, standing straight facing away with arms relaxed at her sides and head facing forward, camera at eye level, plain light gray background, soft even daylight, wearing a fitted opaque matte athletic one-piece, full coverage, with a high crew neckline and mid-thigh length legs"}
     - {id: v01, shot: portrait, angle: frontal, light: window,
        prompt: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips,portrait, frontal angle, smiling softly at the camera, soft natural window light, wearing a fitted white cotton t-shirt with a crew neckline, vertical 9:16 photo, visible skin pores and natural skin texture, sharp focus on the subject, background slightly soft, natural colors, neutral white balance, realistic photograph",
        caption: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, full bust, defined waist, wide hips,portrait, frontal angle, smiling softly at the camera, soft natural window light, wearing a fitted white cotton t-shirt with a crew neckline"}
