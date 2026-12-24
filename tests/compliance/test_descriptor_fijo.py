@@ -6,7 +6,10 @@ import yaml
 from core.compliance.blocklist import find_violations
 
 TRAINING = Path(__file__).resolve().parents[2] / "training"
-PROPORCIONES = "athletic fitness build with visible muscle tone, full bust, defined waist, wide hips"
+PROPORCIONES = (
+    "athletic fitness build with visible muscle tone, full bust, defined waist, toned abdomen, wide hips, "
+    "firm rounded glutes from training, athletic toned legs, firm defined thighs"
+)
 
 
 def _descriptor() -> str:
