@@ -15,7 +15,7 @@ provenance:
 # reconocibles como la misma persona. La referencia es siempre un asset propio aprobado.
 identity:
   reference_image_id: 01
-  fixed_descriptor: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone, very large, full bust, pronounced hourglass figure, very narrow waist, toned abdomen, wide hips, firm rounded glutes from training, athletic toned legs, firm defined thighs"
+  fixed_descriptor: "adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair, curvy athletic build, strong and muscular but fuller, very large, full, rounded bust, pronounced hourglass figure, very narrow waist, toned abdomen, wide hips, full, firm rounded glutes from training, athletic toned legs, firm defined thighs"
   reference_is_system_asset: true
 review:
   human_reviewer_required: true
