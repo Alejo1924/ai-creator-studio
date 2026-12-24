@@ -59,7 +59,8 @@ Si el dueño todavía no tiene el hash, puede arrancar con `FLUX_FP8_TOFU=1` y `
 **Sin confirmación del dueño, ese checkpoint no se usa para dataset, entrenamiento ni assets reales.** Para confirmarlo (en el servidor, con la base de datos configurada; la decisión debe llevar el nombre de una persona):
 
 ```powershell
-python -m apps.common.model_pin observe /ruta/flux1-dev-fp8.safetensors.tofu
+python -m apps.common.model_pin observe /ruta/flux1-dev-fp8.safetensors.tofu `
+  --actor <quien-observa>
 python -m apps.common.model_pin confirm <sha256> `
   --actor <nombre-del-dueño> `
   --note "coincide con el sha256 publicado en Hugging Face"

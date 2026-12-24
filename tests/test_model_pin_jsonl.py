@@ -179,13 +179,18 @@ def test_cli_jsonl_backend(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     monkeypatch.setenv("MODEL_PIN_AUDIT_JSONL", str(path))
     monkeypatch.delenv("POSTGRES_URL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    assert mp.main(["--backend", "jsonl", "observe", str(_tofu(tmp_path))]) == 0
+    assert mp.main(["--backend", "jsonl", "observe", str(_tofu(tmp_path)), "--actor", "coulson"]) == 0
+    assert json.loads(path.read_text().splitlines()[0])["actor"] == "coulson"
+    assert mp.main(["--backend", "jsonl", "confirm", SHA, "--actor", "coulson"]) == 1
     assert mp.main(["--backend", "jsonl", "confirm", SHA, "--actor", "dueno"]) == 0
     assert mp.main(["--backend", "jsonl", "confirm", "b" * 64, "--actor", "dueno"]) == 1
     monkeypatch.setenv("MODEL_PIN_BACKEND", "jsonl")  # elegir por variable
     assert mp.main(["reject", SHA, "--actor", "otra-persona"]) == 0
     assert mp.latest_status(mp.JsonlStore(path), SHA) == "rejected"
-    assert mp.main(["--backend", "nada", "observe", str(_tofu(tmp_path))]) == 1
+    assert mp.main(["--backend", "nada", "observe", str(_tofu(tmp_path)), "--actor", "coulson"]) == 1
+    with pytest.raises(mp.ModelPinError, match="quién observa"):
+        mp.record_observed(mp.JsonlStore(path), _tofu(tmp_path), actor=" ")
+    assert len(path.read_text().splitlines()) == 3
     monkeypatch.setenv("MODEL_PIN_AUDIT_JSONL", "relativa.jsonl")
     assert mp.main(["confirm", SHA, "--actor", "dueno"]) == 1
 

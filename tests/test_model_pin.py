@@ -99,7 +99,20 @@ def test_invalid_inputs(conn: Any, tmp_path: Path) -> None:
 
 def test_cli_observe_confirm(db_url: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("POSTGRES_URL", db_url)
-    assert mp.main(["observe", str(_tofu(tmp_path))]) == 0
+    assert mp.main(["observe", str(_tofu(tmp_path)), "--actor", "coulson"]) == 0
+    assert mp.main(["confirm", SHA, "--actor", "coulson"]) == 1  # el observador no confirma
     assert mp.main(["confirm", SHA, "--actor", "dueno", "--note", "ok"]) == 0
     assert mp.main(["confirm", "b" * 64, "--actor", "dueno"]) == 1  # no observado
-    assert mp.main(["observe", str(tmp_path / "no-existe.tofu")]) == 1
+    assert mp.main(["observe", str(tmp_path / "no-existe.tofu"), "--actor", "coulson"]) == 1
+    with pytest.raises(SystemExit):  # --actor es obligatorio en el CLI
+        mp.main(["observe", str(_tofu(tmp_path))])
+
+
+def test_observe_records_real_actor_and_rejects_empty(conn: Any, tmp_path: Path) -> None:
+    mp.record_observed(conn, _tofu(tmp_path), actor=" coulson ")
+    row = conn.execute("SELECT actor FROM audit_log WHERE action = 'model.hash_observed'").fetchone()
+    assert row["actor"] == "coulson"
+    with pytest.raises(mp.ModelPinError, match="quién observa"):
+        mp.record_observed(conn, _tofu(tmp_path), actor="  ")
+    with pytest.raises(mp.ModelPinError, match="no puede ser quien registró"):
+        mp.record_decision(conn, SHA, "confirmed", "coulson")

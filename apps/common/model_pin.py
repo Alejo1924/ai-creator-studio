@@ -2,7 +2,7 @@
 
 Flujo: start.sh (FLUX_FP8_TOFU=1) escribe `<modelo>.tofu` con estado «unverified». En el servidor:
 
-    python -m apps.common.model_pin observe /ruta/flux1-dev-fp8.safetensors.tofu
+    python -m apps.common.model_pin observe /ruta/flux1-dev-fp8.safetensors.tofu --actor coulson
     python -m apps.common.model_pin confirm <sha256> --actor dueno --note "coincide con Hugging Face"
     python -m apps.common.model_pin reject  <sha256> --actor dueno --note "no coincide"
 
@@ -249,7 +249,14 @@ def import_jsonl_to_audit_log(conn: Conn, store: JsonlStore) -> dict[str, int]:
 # ------------------------------------------------------------------ API pública (BD o JSONL)
 
 def record_observed(src: Conn | JsonlStore, tofu_file: Path, actor: str = "server") -> str:
-    """Registra el hash observado con estado «unverified». Devuelve el sha256."""
+    """Registra el hash observado con estado «unverified». Devuelve el sha256.
+
+    `actor` es quien observó de verdad (p. ej. «coulson»); no puede estar vacío. Esa persona
+    luego no puede confirmar ni rechazar ese hash.
+    """
+    actor = actor.strip()
+    if not actor:
+        raise ModelPinError("indica quién observa (--actor): el nombre no puede estar vacío")
     if isinstance(src, JsonlStore):
         data = read_tofu(tofu_file)
         _jsonl_append(src, "model.hash_observed", data["sha256"], actor, _observed_payload(data))
@@ -306,7 +313,7 @@ def require_model_confirmed(src: Conn | JsonlStore, sha256: str) -> None:
 
 def _run(src: Conn | JsonlStore, a: argparse.Namespace) -> None:
     if a.cmd == "observe":
-        print("registrado (unverified):", record_observed(src, a.tofu_file))
+        print("registrado (unverified):", record_observed(src, a.tofu_file, a.actor))
     else:
         record_decision(src, a.sha256, DECISIONS[a.cmd], a.actor, a.note)
         print("registrado:", DECISIONS[a.cmd])
@@ -320,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("import-jsonl")
     o = sub.add_parser("observe")
     o.add_argument("tofu_file", type=Path)
+    o.add_argument("--actor", required=True, help="quién observa (persona real, p. ej. coulson)")
     for name in DECISIONS:
         d = sub.add_parser(name)
         d.add_argument("sha256")
