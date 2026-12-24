@@ -77,7 +77,7 @@ def test_son_24_variaciones_mas_4_referencias_unicas() -> None:
 
 
 ENCUADRE = ("camera at eye level", "framed so her full body fills almost the whole vertical frame",
-            "soft side light that shows the body volume", "plain solid", "arms relaxed at her sides", "9:16")
+            "soft side light", "plain solid", "arms relaxed at her sides", "9:16")
 REFS_DE_CUERPO = ("ref_front", "ref_back", "ref_onepiece_front", "ref_onepiece_back",
                   "ref_dress_front", "ref_dress_side", "ref_dress_three_quarter")
 
@@ -92,6 +92,7 @@ def test_encuadre_cuerpo_entero_lleno_luz_lateral_y_fondo_liso_en_todas_las_refs
             for parte in ENCUADRE:
                 assert parte in texto, (vid, campo, parte)
             assert "light gray background" not in texto and "even daylight" not in texto
+            assert "body volume" not in texto, (vid, campo)
         assert por_id[vid]["shot"] == "full body"
 
 
@@ -105,8 +106,11 @@ def test_vestido_entallado_opaco_no_tenso_sin_escote_ni_cortes() -> None:
         for campo in ("prompt", "caption"):
             t = _norm(v[campo])
             assert vista in t
-            assert ("fitted, not skin-tight, opaque matte deep burgundy knit dress, knee-length, "
-                    "high crew neckline, long sleeves, no cling") in t, (vid, campo)
+            assert ("a fitted knit dress in a thick, structured fabric that skims the body with a little ease, "
+                    "opaque matte deep burgundy, knee-length, high crew neckline, long sleeves") in t, (vid, campo)
+            # Redacción positiva: ni «skin-tight» ni «cling» ni «body volume» en el positivo/caption.
+            for malo in ("skin-tight", "cling", "body volume", "tight"):
+                assert malo not in t, (vid, campo, malo)
             assert "contrasts with the dress" in t and "standing straight" in t
             assert "one-piece" not in t
             for malo in ("slit", "cut-out", "sheer", "plunging", "low neckline", "over her shoulder",
