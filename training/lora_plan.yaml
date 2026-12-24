@@ -11,7 +11,7 @@ persona:
   fixed_descriptor: >-
     pers0na_ai, adult woman in her late twenties, oval face, warm tan skin,
     dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair,
-    athletic hourglass figure, full bust, defined waist, medium hips
+    athletic fitness build with visible muscle tone, full bust, defined waist, wide hips
 
 dataset:
   target_dir: /workspace/dataset/persona_v1
