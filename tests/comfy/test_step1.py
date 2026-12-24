@@ -26,6 +26,43 @@ def test_prompt_is_sfw_adult_and_passes_blocklist() -> None:
     assert "adult woman" in step1.PROMPT and "larger bust" not in step1.PROMPT
 
 
+def test_realism_prompt_single_source_is_ariana_images_yaml() -> None:
+    """Descriptor, estilo y negativo salen SOLO de ariana_images.yaml (sin copias a mano en step1)."""
+    import yaml
+
+    from core.comfy import load_workflow
+    from core.prompts import TEMPLATES_DIR
+
+    y = yaml.safe_load((TEMPLATES_DIR / "ariana_images.yaml").read_text("utf-8"))
+    descriptor = " ".join(y["descriptor"].split())
+    assert step1.DESCRIPTOR == descriptor and step1.STYLE == " ".join(y["style"].split())
+    assert step1.NEGATIVE == " ".join(y["negative"].split())
+    assert step1.PROMPT == f"{descriptor}, {step1.SCENE}, {step1.STYLE}"
+    assert descriptor.startswith("adult woman in her late twenties")  # descriptor adulto fijo
+    assert step1.JOB.apparent_age_min == 28 and step1.JOB.content_rating == "sfw"
+    assert "cafe" in step1.SCENE  # escena neutra
+    for term in ("smartphone", "natural window daylight", "skin texture", "9:16", "realistic photograph"):
+        assert term in step1.PROMPT
+    for term in ("film grain", "shallow depth of field"):  # MH-316: fuera del estilo
+        assert term not in step1.PROMPT
+    for term in ("plastic skin", "airbrushed", "cgi", "anime"):
+        assert term in step1.NEGATIVE
+    assert find_violations(step1.PROMPT) == [] and find_violations(step1.NEGATIVE) == []
+    built = step1._workflow()  # lo que realmente se envía a ComfyUI (v1)
+    texts = {n["_meta"]["title"]: n["inputs"]["text"]
+             for n in built.values() if n["class_type"] == "CLIPTextEncode"}
+    assert texts["Positive"] == step1.PROMPT and texts["Negative"] == step1.NEGATIVE != ""
+    v2 = step1.variant_workflow(step1.default_variants(1)[0])  # y lo que envía cada variante (v2)
+    texts2 = {n["_meta"]["title"]: n["inputs"]["text"]
+              for n in v2.values() if n["class_type"] == "CLIPTextEncode"}
+    assert texts2 == texts
+    for wf in (load_workflow(step1.WORKFLOW), v2):  # sin LoRA ni face swap; marca dentro del workflow
+        classes = {n["class_type"] for n in wf.values()}
+        assert "LoraLoader" not in classes and "AIGeneratedWatermark" in classes
+        latent = next(n for n in wf.values() if n["class_type"] == "EmptyLatentImage")["inputs"]
+        assert latent["height"] > latent["width"]  # vertical
+
+
 def test_dry_run_uses_mock_no_network(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert step1.main(["--image", "x", "--out", str(tmp_path / "o")], {"RUNPOD_API_KEY": "k"}) == 0
     assert '"mock": true' in capsys.readouterr().out
