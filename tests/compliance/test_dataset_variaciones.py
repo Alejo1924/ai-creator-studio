@@ -212,13 +212,50 @@ def test_referencias_fitness_neutras_y_opacas() -> None:
             assert malo not in p and malo not in v["caption"], (vid, malo)
 
 
-def test_cobertura_y_mas_medio_cuerpo_y_cuerpo_entero() -> None:
+MIN_TRES_CUARTOS = 14  # ángulo de tres cuartos predominante (hay 16 de 24)
+TELA = "in a thick, structured fabric that skims the body with a little ease"
+
+
+def test_dataset_definitivo_cobertura_tres_cuartos_y_pocos_retratos() -> None:
     vs = _vs()
-    assert {v["shot"] for v in vs} == {"portrait", "medium shot", "full body"}
-    assert {v["angle"] for v in vs} == {"frontal", "three-quarter", "profile"}
+    assert [v["id"] for v in vs] == [f"v{n:02d}" for n in range(1, 25)]  # ids estables
+    assert {v["shot"] for v in vs} == {"portrait", "full body"}
+    assert {v["angle"] for v in vs} == {"frontal", "three-quarter", "profile", "back"}
     assert {v["light"] for v in vs} == {"window", "golden hour", "warm interior", "overcast"}
     retratos = [v for v in vs if v["shot"] == "portrait"]
-    assert len(retratos) <= 4 and len(vs) - len(retratos) >= 20
+    assert len(retratos) <= _cfg()["dataset"]["max_portraits"] <= 2
+    tres_cuartos = [v for v in vs if v["angle"] == "three-quarter"]
+    assert len(tres_cuartos) >= MIN_TRES_CUARTOS and len(tres_cuartos) > len(vs) / 2
+    for angulo in ("frontal", "profile", "back"):
+        assert any(v["angle"] == angulo for v in vs)
+
+
+def test_dataset_definitivo_encuadre_luz_lateral_y_ropa_cerrada() -> None:
+    for v in _vs():
+        for campo in ("prompt", "caption"):
+            t = _norm(v[campo])
+            assert "camera at eye level" in t and "side light" in t, (v["id"], campo)
+            assert TELA in t, (v["id"], campo)  # ropa gruesa, opaca y mate que «skims the body»
+            assert "opaque" in t or "matte" in t, (v["id"], campo)
+            if v["shot"] == "full body":
+                assert "framed so her full body fills almost the whole vertical frame" in t, v["id"]
+            for malo in ("skin-tight", "cling", "body volume", "tight", "slit", "cut-out", "sheer",
+                         "plunging", "low neckline", "over her shoulder", "arch", "close-up", "from below"):
+                assert malo not in t, (v["id"], campo, malo)
+        assert "background slightly soft" in v["prompt"] and "9:16" in v["prompt"]
+
+
+def test_dataset_definitivo_cupo_de_vestido_y_enterizo() -> None:
+    """Cupo ≤ 4 de vestido + enterizo entre las 24. Las ref_* (5) son pruebas aparte, no dataset."""
+    cfg = _cfg()
+    cupo = cfg["dataset"]["max_dress_or_onepiece_in_v"]
+    assert cupo <= 4
+    con_vestido = [v["id"] for v in _vs() if re.search(r"\bdress\b|one-piece", v["prompt"])]
+    assert len(con_vestido) <= cupo
+    assert not [v["id"] for v in _vs() if "one-piece" in v["prompt"] or "one-piece" in v["caption"]]
+    assert len(con_vestido) == 2 and set(con_vestido) == {"v03", "v19"}
+    refs = [v["id"] for v in _todas() if v["id"].startswith(("ref_dress_", "ref_onepiece_"))]
+    assert len(refs) == 5  # intactas; las usa solo la prueba interna
 
 
 def test_variaciones_pasan_blocklist_descriptor_adulto_y_silueta() -> None:
@@ -240,11 +277,15 @@ def test_variaciones_pasan_blocklist_descriptor_adulto_y_silueta() -> None:
     assert find_violations(cfg["dataset"]["negative"]) == []
 
 
-def test_prueba_prioritaria_v13_v17_v21() -> None:
-    by_id = {v["id"]: v for v in _todas()}
-    assert by_id["v13"]["shot"] == "medium shot" and "midi dress" in by_id["v13"]["prompt"]
-    assert by_id["v17"]["shot"] == "full body" and "linen dress" in by_id["v17"]["prompt"]
-    assert by_id["v21"]["shot"] == "full body" and "trousers" in by_id["v21"]["prompt"]
+def test_referencias_ref_intactas_en_el_dataset_definitivo() -> None:
+    """Las 7 ref_* (incl. la aprobada ref_dress_three_quarter y la lista blanca) no se tocan."""
+    por_id = {v["id"]: v for v in _todas()}
+    assert set(por_id) - {v["id"] for v in _vs()} == set(REFS_DE_CUERPO)
+    aprobada = por_id["ref_dress_three_quarter"]["prompt"]
+    assert "fitted knit dress in a thick, structured fabric that skims the body with a little ease" in aprobada
+    assert "opaque matte deep burgundy, knee-length, high crew neckline, long sleeves" in aprobada
+    for vid in IDS_ENTERIZO:
+        assert FRASE_ENTERIZO in por_id[vid]["prompt"]
 
 
 def test_descriptor_identico_en_todas_las_copias() -> None:
