@@ -65,7 +65,8 @@ def test_fixed_descriptor_complete_and_style_quality_terms() -> None:
     d = " ".join(img["descriptor"].split())
     for part in ("oval face", "warm tan skin", "dark brown almond eyes", "small mole under left eye",
                  "long wavy dark chestnut hair", "athletic fitness build with visible muscle tone",
-                 "full bust", "defined waist", "wide hips"):
+                 "very large, full bust", "pronounced hourglass figure", "very narrow waist",
+                 "wide hips"):
         assert part in d, part
     s = " ".join(img["style"].split())
     assert "sharp focus on the subject" in s and "natural colors, neutral white balance" in s
