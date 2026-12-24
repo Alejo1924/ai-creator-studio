@@ -70,9 +70,51 @@ def test_son_24_variaciones_mas_4_referencias_unicas() -> None:
     vs = _vs()
     assert len(vs) == 24
     assert {v["id"] for v in _todas()} - {v["id"] for v in vs} == {
-        "ref_front", "ref_back", "ref_onepiece_front", "ref_onepiece_back"}
-    assert len({v["id"] for v in _todas()}) == 28
-    assert len({v["prompt"] for v in _todas()}) == 28
+        "ref_front", "ref_back", "ref_onepiece_front", "ref_onepiece_back",
+        "ref_dress_front", "ref_dress_side", "ref_dress_three_quarter"}
+    assert len({v["id"] for v in _todas()}) == 31
+    assert len({v["prompt"] for v in _todas()}) == 31
+
+
+ENCUADRE = ("camera at eye level", "framed so her full body fills almost the whole vertical frame",
+            "soft side light that shows the body volume", "plain solid", "arms relaxed at her sides", "9:16")
+REFS_DE_CUERPO = ("ref_front", "ref_back", "ref_onepiece_front", "ref_onepiece_back",
+                  "ref_dress_front", "ref_dress_side", "ref_dress_three_quarter")
+
+
+def test_encuadre_cuerpo_entero_lleno_luz_lateral_y_fondo_liso_en_todas_las_refs() -> None:
+    por_id = {v["id"]: v for v in _todas()}
+    for vid in REFS_DE_CUERPO:
+        for campo in ("prompt", "caption"):
+            texto = _norm(por_id[vid][campo])
+            if campo == "caption":
+                texto = texto + ", 9:16"  # el caption no lleva formato; el prompt sí
+            for parte in ENCUADRE:
+                assert parte in texto, (vid, campo, parte)
+            assert "light gray background" not in texto and "even daylight" not in texto
+        assert por_id[vid]["shot"] == "full body"
+
+
+def test_vestido_entallado_opaco_no_tenso_sin_escote_ni_cortes() -> None:
+    por_id = {v["id"]: v for v in _todas()}
+    vistas = {"ref_dress_front": "frontal angle", "ref_dress_side": "side view in profile",
+              "ref_dress_three_quarter": "three-quarter angle"}
+    for vid, vista in vistas.items():
+        v = por_id[vid]
+        assert v["content_rating"] == "sfw" and v["intended_use"] == "internal"
+        for campo in ("prompt", "caption"):
+            t = _norm(v[campo])
+            assert vista in t
+            assert ("fitted, not skin-tight, opaque matte deep burgundy knit dress, knee-length, "
+                    "high crew neckline, long sleeves, no cling") in t, (vid, campo)
+            assert "contrasts with the dress" in t and "standing straight" in t
+            assert "one-piece" not in t
+            for malo in ("slit", "cut-out", "sheer", "plunging", "low neckline", "over her shoulder",
+                         "arch", "close-up", "low angle", "from below"):
+                assert malo not in t, (vid, campo, malo)
+    neg = _norm(_cfg()["dataset"]["negative"])
+    for malo in ("skin-tight", "clingy fabric", "slit", "cut-outs", "plunging neckline", "see-through fabric"):
+        assert malo in neg
 
 
 def test_lista_blanca_enterizo_solo_frase_exacta_y_solo_en_esos_ids() -> None:
