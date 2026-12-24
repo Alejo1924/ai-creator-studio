@@ -104,9 +104,105 @@ def variant_workflow(v: Variant) -> dict[str, Any]:
     )
 
 
-def dry_run(out: Path, variants: Sequence[Variant] | None = None) -> dict[str, Any]:
+# --- Dataset (MH-295 tramo A): variaciones SFW v01..v24 de ariana_images.yaml, lotes de 8 ---
+DATASET_BATCH_MAX = 8
+DEFAULT_GUIDANCE = 2.6  # FluxGuidance fijo salvo que el dueño indique otro (rango GUIDANCE_RANGE)
+_VID_RE = re.compile(r"^v(\d{2})$")
+_SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+@dataclass(frozen=True)
+class DatasetItem:
+    id: str
+    prompt: str
+    caption: str
+    seed: int
+
+
+def _dataset_cfg() -> dict[str, Any]:
+    cfg = _IMG.get("dataset")
+    if not isinstance(cfg, dict) or not cfg.get("variations"):
+        raise ValueError("ariana_images.yaml no tiene la sección dataset.variations")
+    return cfg
+
+
+def parse_dataset_ids(spec: str) -> list[str]:
+    """'v01-v08' | 'v01,v03,v10-v12' → ids ordenados sin repetir; máximo 8 por lote (un pod)."""
+    known = {str(v["id"]) for v in _dataset_cfg()["variations"]}
+    ids: list[str] = []
+    for tok in (t.strip() for t in spec.split(",") if t.strip()):
+        lo, sep, hi = tok.partition("-")
+        m1, m2 = _VID_RE.match(lo), _VID_RE.match(hi if sep else lo)
+        if not m1 or not m2 or int(m2.group(1)) < int(m1.group(1)):
+            raise ValueError(f"variación inválida: {tok!r} (usa v01 o v01-v08)")
+        for n in range(int(m1.group(1)), int(m2.group(1)) + 1):
+            vid = f"v{n:02d}"
+            if vid not in known:
+                raise ValueError(f"variación inexistente en el yaml: {vid}")
+            if vid not in ids:
+                ids.append(vid)
+    if not 1 <= len(ids) <= DATASET_BATCH_MAX:
+        raise ValueError(f"cada pod admite de 1 a {DATASET_BATCH_MAX} variaciones (lote de {DATASET_BATCH_MAX})")
+    return ids
+
+
+def dataset_items(ids: Sequence[str]) -> list[DatasetItem]:
+    """Prompts y captions SOLO del yaml; antes de crear el pod se pasan por la blocklist (el Gate
+    vuelve a correr en cada run_workflow)."""
+    from core.compliance.blocklist import find_violations
+
+    by_id = {str(v["id"]): v for v in _dataset_cfg()["variations"]}
+    out: list[DatasetItem] = []
+    for vid in ids:
+        v = by_id[vid]
+        prompt, caption = " ".join(str(v["prompt"]).split()), " ".join(str(v["caption"]).split())
+        bad = find_violations(prompt) or find_violations(caption)
+        if bad:
+            raise ValueError(f"{vid}: el prompt/caption no pasa la blocklist; no se crea ningún pod")
+        out.append(DatasetItem(vid, prompt, caption, seed=1000 + int(vid[1:])))
+    return out
+
+
+def dataset_job(item: DatasetItem) -> JobRequest:
+    age = int(_dataset_cfg().get("apparent_age_min", 28))
+    return JobRequest("sfw", item.prompt, apparent_age_min=max(age, 28))
+
+
+def dataset_workflow(item: DatasetItem, guidance: float = DEFAULT_GUIDANCE) -> dict[str, Any]:
+    lo, hi = GUIDANCE_RANGE
+    if isinstance(guidance, bool) or not lo <= float(guidance) <= hi:
+        raise ValueError(f"guidance fuera de [{lo}, {hi}]: {guidance}")
+    negative = " ".join(str(_dataset_cfg().get("negative", NEGATIVE)).split())
+    return load_workflow(
+        VARIANT_WORKFLOW,
+        {"Positive": {"text": item.prompt}, "Negative": {"text": negative},
+         "Sampler": {"seed": item.seed}, "Guidance": {"guidance": float(guidance)}},
+        directory=_WF_DIR,
+    )
+
+
+def check_model_sha256(value: str | None) -> str:
+    """sha256 ESTRICTO del modelo: obligatorio en el dataset; sin TOFU ni valor por defecto."""
+    v = (value or "").strip().lower()
+    if not _SHA_RE.match(v):
+        raise ValueError("falta FLUX_FP8_SHA256 (64 hex, lo define el dueño): el dataset exige el "
+                         "modelo verificado por sha256; no se crea ningún pod")
+    return v
+
+
+def dry_run(out: Path, variants: Sequence[Variant] | None = None,
+            dataset: Sequence[DatasetItem] | None = None,
+            guidance: float = DEFAULT_GUIDANCE) -> dict[str, Any]:
     """Mismo flujo del Gate y del workflow, contra el mock: no sale a la red."""
     b = build_runpod_backend("runpod_pod", "step1-mock", "mock://", {})
+    if dataset:
+        n = 0
+        for it in dataset:
+            _, data = b.run_workflow(dataset_workflow(it, guidance), dataset_job(it))  # Gate por prompt
+            n += len(data)
+        out.mkdir(parents=True, exist_ok=True)
+        return {"mode": "dry-run", "mock": True, "images": n, "spent_usd": 0.0,
+                "dataset": [it.id for it in dataset]}
     total = 0
     for wf in [variant_workflow(v) for v in variants] if variants else [_workflow()]:
         _, data = b.run_workflow(wf, JOB)  # cada variante pasa por el Gate
@@ -173,7 +269,7 @@ def node_bundle(node_dir: Path | None = None) -> dict[str, dict[str, str]]:
 
 
 def start_command(bundle: dict[str, dict[str, str]], comfy_dir: str = "/workspace/ComfyUI",
-                  *, model_revision: str) -> str:
+                  *, model_revision: str, model_sha256: str | None = None) -> str:
     """Comando de arranque: escribe el nodo (base64), baja el modelo fp8 si falta y lanza ComfyUI."""
     if not _DIR_RE.match(comfy_dir):
         raise ValueError("comfy_dir inválido")
@@ -194,6 +290,13 @@ def start_command(bundle: dict[str, dict[str, str]], comfy_dir: str = "/workspac
         f"-w '%{{http_code}}' {url}); [ \"$code\" = 200 ] || "
         "{ echo DESCARGA_MODELO_FALLO_HTTP_$code; rm -f " + f"{ck}/{MODEL_FILE}" + "; exit 1; }; }"
     )
+    if model_sha256 is not None:  # modo estricto: sin coincidencia exacta el pod sale y se apaga
+        sha = check_model_sha256(model_sha256)
+        steps.append(
+            f"[ \"$(sha256sum {ck}/{MODEL_FILE} | cut -d' ' -f1)\" = \"{sha}\" ] || "
+            f"{{ echo MODELO_SHA256_NO_COINCIDE; rm -f {ck}/{MODEL_FILE}; exit 1; }}"
+        )
+        steps.append("echo 'Modelo verificado: sha256 coincide'")
     steps.append(f"cd {comfy_dir} && exec python main.py --listen 0.0.0.0 --port 8188")
     return "bash -c " + shlex.quote(" && ".join(steps))
 
@@ -248,18 +351,66 @@ def execute(
     api: RunPodApi, image: str, out: Path, *, comfy_dir: str = "/workspace/ComfyUI",
     watermarker: Callable[[Path, Path], Any] | None = None, cap_usd: float = HARD_CAP_USD,
     model_revision: str, variants: Sequence[Variant] | None = None,
+    dataset: Sequence[DatasetItem] | None = None, guidance: float = DEFAULT_GUIDANCE,
+    model_sha256: str | None = None,
 ) -> dict[str, Any]:
     started = datetime.now(UTC)
     revision = check_model_revision(model_revision)  # sin revisión fija: error antes de crear el pod
     if variants is not None and not 1 <= len(variants) <= MAX_VARIANTS:
         raise ValueError(f"máximo {MAX_VARIANTS} variantes")
+    if dataset is not None:
+        if variants:
+            raise ValueError("--dataset y --variants son excluyentes")
+        if not 1 <= len(dataset) <= DATASET_BATCH_MAX:
+            raise ValueError(f"cada pod admite de 1 a {DATASET_BATCH_MAX} variaciones")
+        model_sha256 = check_model_sha256(model_sha256)  # sha256 estricto obligatorio en el dataset
+        if "approved" in {p.lower() for p in out.parts}:
+            raise ValueError("las candidatas del dataset no pueden escribirse en approved/")
     # todos los workflows se validan ANTES de crear el pod (nodos prohibidos, marca obligatoria)
     planned = [(v, variant_workflow(v)) for v in variants or ()]
+    ds_plan = [(it, dataset_workflow(it, guidance), dataset_job(it)) for it in dataset or ()]
     bundle = node_bundle()  # si falta el nodo, aborta aquí: no se crea ningún pod
     saved: list[dict[str, Any]] = []
     stopped: list[str] = []
     if isinstance(api, RunPodGraphQLApi):
-        api.docker_args = start_command(bundle, comfy_dir, model_revision=revision)
+        api.docker_args = start_command(bundle, comfy_dir, model_revision=revision,
+                                        model_sha256=model_sha256)
+
+    def _run_dataset(backend: Any, plan: list[tuple[DatasetItem, dict[str, Any], JobRequest]],
+                     deadline: float) -> int:
+        pend = out / "pending"  # candidatas privadas; NUNCA approved/
+        pend.mkdir(parents=True, exist_ok=True)
+        written: list[Path] = []
+        spent: list[float] = []
+        try:
+            for it, wf, job in plan:
+                left_now = deadline - time.monotonic()
+                if spent and left_now < STOP_MARGIN * (sum(spent) / len(spent)):
+                    stopped.append(it.id)  # el tope se acerca: se para y se devuelve lo generado
+                    continue
+                backend._client.timeout = max(1.0, left_now)  # no pasa del tope
+                t_v = time.monotonic()
+                _, images = backend.run_workflow(wf, job)  # el Gate corre antes de cada POST
+                for data in images[:1]:
+                    dest = pend / f"{it.id}.png"
+                    written.append(dest)
+                    mark_and_save(data, dest, watermarker)  # marca única verificada o se descarta
+                    cap = dest.with_suffix(".txt")
+                    cap.write_text(it.caption + "\n", encoding="utf-8")
+                    written.append(cap)
+                    saved.append({"id": it.id, "prompt": it.prompt, "caption": it.caption,
+                                  "seed": it.seed, "guidance": guidance, "file": f"pending/{dest.name}",
+                                  "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()})
+                spent.append(time.monotonic() - t_v)
+        except Exception:
+            for f in written:  # fallo de marca/Gate: no queda nada parcial
+                f.unlink(missing_ok=True)
+            raise
+        (pend / "dataset.json").write_text(json.dumps(
+            {"workflow": VARIANT_WORKFLOW, "model": MODEL_FILE, "model_revision": revision,
+             "model_sha256": model_sha256, "status": "pending", "images": saved,
+             "stopped_by_cap": stopped}, indent=2, ensure_ascii=False), encoding="utf-8")
+        return len(saved)
 
     def work(pod_id: str, remaining: float) -> int:
         url = PROXY.format(pod_id=pod_id)
@@ -272,6 +423,8 @@ def execute(
         backend = RunPodPodBackend("step1", url, client=httpx.Client(base_url=url, timeout=30.0))
         backend._client.timeout = max(1.0, left)  # no puede pasar del tope duro
         out.mkdir(parents=True, exist_ok=True)
+        if ds_plan:
+            return _run_dataset(backend, ds_plan, t0 + remaining)
         if not planned:
             _, images = backend.run_workflow(_workflow(), JOB)  # el Gate corre antes del POST
             for i, data in enumerate(images):
@@ -328,7 +481,9 @@ def execute(
         "node_sha256": {name: b["sha256"] for name, b in bundle.items()},
         "model": MODEL_FILE,
         "model_revision": revision,
-        "variants": saved or None,
+        "variants": None if dataset else (saved or None),
+        "dataset": saved if dataset else None,
+        "model_sha256": model_sha256,
         "stopped_by_cap": stopped,
     }
 
@@ -382,6 +537,15 @@ def main(
     p.add_argument("--variants", type=int, default=DEFAULT_VARIANT_COUNT,
                    help=f"A/B de N imágenes (1-{MAX_VARIANTS}, defecto {DEFAULT_VARIANT_COUNT}) con el "
                         f"workflow v2 y FluxGuidance {GUIDANCE_RANGE[0]}-{GUIDANCE_RANGE[1]} en un solo pod")
+    p.add_argument("--dataset", default=None, metavar="IDS",
+                   help=f"dataset (MH-295): variaciones de ariana_images.yaml, p. ej. v01-v08 (máx. "
+                        f"{DATASET_BATCH_MAX} por pod); candidatas en <out>/pending/, nunca approved/. "
+                        "Exige FLUX_FP8_SHA256 (o --model-sha256)")
+    p.add_argument("--guidance", type=float, default=DEFAULT_GUIDANCE,
+                   help=f"FluxGuidance del dataset (defecto {DEFAULT_GUIDANCE}; rango "
+                        f"{GUIDANCE_RANGE[0]}-{GUIDANCE_RANGE[1]})")
+    p.add_argument("--model-sha256", default=None,
+                   help="sha256 del modelo fp8 (o variable FLUX_FP8_SHA256); obligatorio con --dataset --execute")
     p.add_argument("--hf-model-revision", default=None,
                    help="commit/tag fijo del modelo en Hugging Face (o variable HF_MODEL_REVISION); "
                         "obligatorio con --execute, sin valor por defecto")
@@ -403,13 +567,19 @@ def main(
         print(f"--cap-usd > {HARD_CAP_USD} exige --owner-approved (aprobación explícita del dueño).",
               file=sys.stderr)
         return 2
+    items: list[DatasetItem] | None = None
+    variants: list[Variant] | None = None
     try:
-        variants = default_variants(a.variants)
+        if a.dataset:
+            items = dataset_items(parse_dataset_ids(a.dataset))
+            dataset_workflow(items[0], a.guidance)  # valida el guidance antes de cualquier cosa
+        else:
+            variants = default_variants(a.variants)
     except ValueError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
     if not a.execute:
-        print(json.dumps(dry_run(out, variants)))
+        print(json.dumps(dry_run(out, variants, items, a.guidance)))
         return 0
     if not a.owner_approved:
         print(f"Falta --owner-approved: el dueño debe aprobar el gasto (tope {a.cap_usd} USD).",
@@ -420,12 +590,19 @@ def main(
     except ValueError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
+    sha: str | None = None
+    if items:
+        try:
+            sha = check_model_sha256(a.model_sha256 or env.get("FLUX_FP8_SHA256"))
+        except ValueError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 2
     key = (env.get("RUNPOD_API_KEY") or "").strip()
     if not key:
         print("RUNPOD_API_KEY vacía en el entorno: no se ejecuta (usa el simulacro).", file=sys.stderr)
         return 2
     report = execute(api_factory(key), a.image, out, cap_usd=a.cap_usd, model_revision=revision,
-                     variants=variants)
+                     variants=variants, dataset=items, guidance=a.guidance, model_sha256=sha)
     print(json.dumps(report, default=str))
     return 0 if report["terminated"] and not report["errors"] else 1
 
