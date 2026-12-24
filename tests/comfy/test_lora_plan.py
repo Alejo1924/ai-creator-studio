@@ -52,8 +52,8 @@ def test_descriptor_passes_blocklist_and_is_medium() -> None:
     p = _plan()
     desc = " ".join(p["persona"]["fixed_descriptor"].split())
     assert find_violations(desc) == []
-    assert desc.startswith("pers0na_ai,") and "medium bust" in desc
-    assert "larger bust" not in desc
+    assert desc.startswith("pers0na_ai,") and "full bust" in desc
+    assert "medium bust" not in desc
     d = p["dataset"]
     assert d["reject_if_apparent_age_below"] >= 25 and d["reject_if_resembles_real_person"]
 

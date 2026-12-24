@@ -5,12 +5,13 @@ persona:
   apparent_age_min: 28            # nunca por debajo de 25
   rating: sfw
   trigger_word: pers0na_ai
-  # Descriptor fijo vigente (MH-208, pedido del dueño: busto y caderas medios). NO usar la
-  # frase "fuller, noticeably larger bust" de PERSONA.md sec. 11 hasta que el dueño aclare.
+  # Descriptor fijo vigente (MH-295 tramo B; el dueño resolvió la contradicción: figura de reloj
+  # de arena atlética, busto lleno, cintura marcada, caderas medias; reemplaza el «busto medio»
+  # de MH-208). Idéntico a core/prompts/ariana_images.yaml y lifestyle.yaml (hay test).
   fixed_descriptor: >-
     pers0na_ai, adult woman in her late twenties, oval face, warm tan skin,
     dark brown almond eyes, small mole under left eye, long wavy dark chestnut hair,
-    athletic slim build, balanced proportions, medium bust, medium rounded hips
+    athletic hourglass figure, full bust, defined waist, medium hips
 
 dataset:
   target_dir: /workspace/dataset/persona_v1
