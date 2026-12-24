@@ -20,7 +20,7 @@
 - **Ojos:** marrón oscuro, almendrados.
 - **Pelo:** castaño oscuro, ondulado, largo hasta media espalda, raya al costado.
 - **Contextura:** atlética, ~1,68 m, hombros proporcionados.
-- **Silueta (pedido del dueño, MH-295; reemplaza el «busto medio» de MH-208):** figura de reloj de arena atlética, busto lleno, cintura marcada, caderas medias. Solo en lenguaje neutro de moda; ropa casual entallada y modesta (cuello cerrado o modesto), sin escotes, transparencias, lencería ni bikini. Siempre SFW y claramente adulta.
+- **Silueta (pedido del dueño, MH-295; reemplaza el «busto medio» de MH-208):** complexión fitness (chica que entrena, tono muscular visible, nada «gordita»), busto lleno y grande, cintura marcada, caderas anchas (antes medias). Solo en lenguaje neutro de moda/fitness; ropa casual o deportiva entallada y modesta (top cerrado o de cuello alto con leggings o shorts largos), sin escotes, transparencias, lencería, bikini ni traje de baño. Siempre SFW y claramente adulta. El enterizo deportivo de cuello alto solo si el dueño lo confirma.
 - **Edad aparente:** mujer adulta de unos 28-30 años (siempre se declara «adult woman, late twenties» en el prompt positivo).
 - **Estilo de ropa base:** casual-chic cómodo, tejidos naturales (lino, algodón, denim), colores tierra y blancos; accesorios discretos (aretes pequeños, pulsera fina).
 
@@ -28,8 +28,8 @@
 
 ```
 pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes,
-small mole under left eye, long wavy dark chestnut hair, athletic hourglass figure,
-full bust, defined waist, medium hips
+small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone,
+full bust, defined waist, wide hips
 ```
 
 ## 3. Estética
@@ -56,8 +56,8 @@ Lifestyle y moda en Ecuador, luz natural, fotografía candid tipo teléfono:
 
 ```
 pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes,
-small mole under left eye, long wavy dark chestnut hair, athletic hourglass figure,
-full bust, defined waist, medium hips,
+small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone,
+full bust, defined waist, wide hips,
 {{ action }} at {{ location }} during {{ time_of_day }}, wearing {{ outfit }},
 candid expression, shallow depth of field, shot on iPhone, natural colors, photorealistic
 ```
