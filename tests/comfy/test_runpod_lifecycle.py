@@ -1,9 +1,13 @@
 """Tope duro y apagado del pod (Paso 1). Todo con MockTransport y reloj falso: sin red."""
+from datetime import date
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
+from core.backends.ledger import LedgerError, SpendLedger, ledger_path
+from core.backends.ledger import main as ledger_main
 from core.backends.runpod_lifecycle import RunPodApi, run_pod_with_cap
 
 
@@ -123,6 +127,69 @@ def test_cap_above_step1_limit_rejected_before_any_call() -> None:
     with pytest.raises(ValueError):
         _run(f, lambda *_: None, hard_cap_usd=3.0)
     assert f.log == []
+
+
+def test_main_cap_kept_without_ledger_and_tramo_needs_ledger() -> None:
+    f = Fake(["RUNNING"])
+    with pytest.raises(ValueError):
+        _run(f, lambda *_: None, hard_cap_usd=2.0)  # MAX_CAP_USD de main sigue vigente
+    with pytest.raises(ValueError):
+        _run(f, lambda *_: None, hard_cap_usd=1.0, tramo="A")
+    assert f.log == []
+
+
+def test_ledger_needs_tramo_and_job_cap(tmp_path: Path) -> None:
+    f = Fake(["RUNNING"])
+    lg = SpendLedger(tmp_path / "l.jsonl")
+    with pytest.raises(ValueError):
+        _run(f, lambda *_: None, hard_cap_usd=1.0, ledger=lg)
+    with pytest.raises(ValueError):
+        _run(f, lambda *_: None, hard_cap_usd=3.5, ledger=lg, tramo="A")
+    assert f.log == []
+
+
+def test_ledger_allows_up_to_allowance_and_terminates_each_tramo(tmp_path: Path) -> None:
+    lg = SpendLedger(tmp_path / "l.jsonl")
+    lg.record("A", 1.5, date.today())
+    f = Fake(["RUNNING"])
+    rep = _run(f, lambda *_: "ok", hard_cap_usd=2.5, ledger=lg, tramo="C1")
+    assert rep.result == "ok" and rep.terminated and f.deleted  # pod terminado al acabar el tramo
+    f2 = Fake(["RUNNING"])
+    rep2 = _run(f2, lambda *_: "ok", hard_cap_usd=0.5, ledger=lg, tramo="D")
+    assert rep2.terminated and f2.deleted
+
+
+def test_ledger_guard_blocks_before_creating_pod(tmp_path: Path) -> None:
+    f = Fake(["RUNNING"])
+    lg = SpendLedger(tmp_path / "l.jsonl")
+    with pytest.raises(LedgerError):  # hard_cap mayor que el margen del tramo A (2,0)
+        _run(f, lambda *_: None, hard_cap_usd=2.5, ledger=lg, tramo="A")
+    lg.record("A", 2.0, date.today())  # tramo A agotado
+    with pytest.raises(LedgerError):
+        _run(f, lambda *_: None, hard_cap_usd=1.0, ledger=lg, tramo="A")
+    assert f.log == []  # nunca se creó el pod
+
+
+def test_later_tramo_fails_with_missing_ledger(tmp_path: Path) -> None:
+    f = Fake(["RUNNING"])
+    lg = SpendLedger(tmp_path / "no_existe.jsonl")
+    with pytest.raises(LedgerError):
+        _run(f, lambda *_: None, hard_cap_usd=1.0, ledger=lg, tramo="C1")
+    assert f.log == []
+
+
+def test_ledger_path_must_be_absolute() -> None:
+    assert ledger_path({"RUNPOD_SPEND_LEDGER": str(Path("/x/l.jsonl"))}) == Path("/x/l.jsonl")
+    with pytest.raises(LedgerError):
+        ledger_path({"RUNPOD_SPEND_LEDGER": "relativa.jsonl"})
+    assert ledger_path({}).is_absolute()
+
+
+def test_cli_allowance_nonzero_exit_when_exhausted(tmp_path: Path) -> None:
+    p = tmp_path / "l.jsonl"
+    SpendLedger(p).record("A", 2.0, date.today())
+    assert ledger_main(["allowance", "A", "--ledger", str(p)]) == 1
+    assert ledger_main(["allowance", "D", "--ledger", str(p)]) == 0
 
 
 def test_empty_key_rejected_and_repr_hides_it() -> None:

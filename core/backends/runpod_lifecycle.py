@@ -11,9 +11,12 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 import httpx
+
+from core.backends.ledger import JOB_CAP_USD, SpendLedger, require_allowance
 
 BASE_URL = "https://api.runpod.io/v2"
 GPU_4090 = "NVIDIA GeForce RTX 4090"
@@ -121,6 +124,8 @@ def run_pod_with_cap(
     image: str,
     work: Callable[[str, float], Any],
     hard_cap_usd: float = HARD_CAP_USD,
+    ledger: SpendLedger | None = None,
+    tramo: str = "",
     poll_s: float = 5.0,
     boot_timeout_s: float = MAX_COST_WAIT_S,
     clock: Callable[[], float] = time.monotonic,
@@ -133,8 +138,20 @@ def run_pod_with_cap(
     el tiempo restante se pasa a
     `work` como timeout para que no pueda sobrepasar el tope.
     """
-    if not 0 < hard_cap_usd <= MAX_CAP_USD:
-        raise ValueError(f"el tope duro del Paso 1 debe estar en (0, {MAX_CAP_USD}] USD")
+    # Sin libro rige el tope de main (MAX_CAP_USD, Paso 1). Con libro y tramo el tope pedido debe
+    # caber en el permiso del tramo (mín. de tramo, total 15, día 5 y job 3) y se valida ANTES de
+    # crear el pod: sin margen, o con libro ausente en un tramo posterior a A, no hay pod.
+    if ledger is None:
+        if tramo:
+            raise ValueError("`tramo` exige `ledger`")
+        if not 0 < hard_cap_usd <= MAX_CAP_USD:
+            raise ValueError(f"el tope duro del Paso 1 debe estar en (0, {MAX_CAP_USD}] USD")
+    else:
+        if not tramo:
+            raise ValueError("`ledger` exige `tramo`")
+        if not 0 < hard_cap_usd <= JOB_CAP_USD:
+            raise ValueError(f"el tope duro por job debe estar en (0, {JOB_CAP_USD}] USD")
+        require_allowance(ledger, tramo, date.today(), hard_cap_usd)
     rep = Step1Report()
     start = clock()
     # Hasta que RunPod informe el costo real se usa una tarifa conservadora (nunca 0).
