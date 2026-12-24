@@ -92,7 +92,8 @@ def test_encuadre_cuerpo_entero_lleno_luz_lateral_y_fondo_liso_en_todas_las_refs
             for parte in ENCUADRE:
                 assert parte in texto, (vid, campo, parte)
             assert "light gray background" not in texto and "even daylight" not in texto
-            assert "body volume" not in texto, (vid, campo)
+            for malo in ("body volume", "skin-tight", "cling"):  # solo el negativo puede nombrarlos
+                assert malo not in texto, (vid, campo, malo)
         assert por_id[vid]["shot"] == "full body"
 
 
