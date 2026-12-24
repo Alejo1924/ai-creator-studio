@@ -7,8 +7,9 @@ from core.compliance.blocklist import find_violations
 
 TRAINING = Path(__file__).resolve().parents[2] / "training"
 PROPORCIONES = (
-    "athletic fitness build with visible muscle tone, full bust, defined waist, toned abdomen, wide hips, "
-    "firm rounded glutes from training, athletic toned legs, firm defined thighs"
+    "athletic fitness build with visible muscle tone, very large, full bust, pronounced hourglass figure, "
+    "very narrow waist, toned abdomen, wide hips, firm rounded glutes from training, "
+    "athletic toned legs, firm defined thighs"
 )
 
 
