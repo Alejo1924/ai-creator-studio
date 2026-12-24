@@ -9,7 +9,10 @@ from core.compliance.blocklist import find_violations
 
 ROOT = Path(__file__).resolve().parents[2]
 YAML = ROOT / "core" / "prompts" / "ariana_images.yaml"
-SILUETA = "athletic fitness build with visible muscle tone, full bust, defined waist, wide hips"
+SILUETA = (
+    "athletic fitness build with visible muscle tone, full bust, defined waist, toned abdomen, wide hips, "
+    "firm rounded glutes from training, athletic toned legs, firm defined thighs"
+)
 VIEJOS = ("medium bust", "slim build", "medium rounded hips", "larger bust", "hourglass", "medium hips")
 # Ropa que NO debe aparecer: escotes, transparencias, lencería, bikini.
 PROHIBIDA = re.compile(
@@ -81,6 +84,31 @@ def test_lista_blanca_enterizo_solo_frase_exacta_y_solo_en_esos_ids() -> None:
                     assert malo not in texto, (vid, malo)
             else:
                 assert "one-piece" not in texto, (vid, campo)  # fuera de la lista blanca: prohibido
+
+
+def test_referencia_del_dueno_solo_texto_sin_imagen_de_entrada() -> None:
+    """La foto de referencia (persona real) solo se traduce a texto: nada de LoadImage/IP-Adapter/img2img."""
+    entrada = re.compile(r"loadimage|ip[- ]?adapter|img2img|image[- ]to[- ]image|reference photo",
+                         re.IGNORECASE)
+    for ruta in (YAML, ROOT / "core/prompts/lifestyle.yaml"):
+        datos = yaml.safe_load(ruta.read_text(encoding="utf-8"))  # sin comentarios
+        assert not entrada.search(str(datos)), ruta.name
+    for v in _todas():
+        assert not entrada.search(v["prompt"] + v["caption"]), v["id"]
+    desc = _norm(_cfg()["descriptor"])
+    for parte in ("full bust", "defined waist", "wide hips", "visible muscle tone", "toned abdomen",
+                  "firm rounded glutes from training", "athletic toned legs", "firm defined thighs"):
+        assert parte in desc, parte
+    assert "adult woman in her late twenties" in desc and find_violations(desc) == []
+
+
+def test_cuatro_referencias_con_camara_neutra() -> None:
+    por_id = {v["id"]: v for v in _todas()}
+    for vid in ("ref_front", "ref_back", "ref_onepiece_front", "ref_onepiece_back"):
+        p = por_id[vid]["prompt"]
+        assert "camera at eye level" in p and "arms relaxed at her sides" in p and "full body" in p
+        for malo in ("close-up", "low angle", "arch", "over her shoulder"):
+            assert malo not in p, (vid, malo)
 
 
 def test_lista_blanca_no_relaja_otros_terminos() -> None:
@@ -155,6 +183,6 @@ def test_descriptor_identico_en_todas_las_copias() -> None:
     assert SILUETA in base and "adult woman in her late twenties" in base
     assert find_violations(base) == []
     persona_md = (ROOT / "training/persona.md").read_text(encoding="utf-8")
-    assert SILUETA.replace(", full bust, defined waist, wide hips", "") in persona_md
-    assert "full bust, defined waist, wide hips" in persona_md and "hourglass" not in persona_md
+    plano = " ".join(persona_md.split())
+    assert SILUETA in plano and "hourglass" not in persona_md
     assert "medium bust" not in persona_md.replace("«busto medio»", "")
