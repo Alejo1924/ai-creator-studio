@@ -5,8 +5,8 @@ name: lifestyle
 content_rating: sfw
 fixed_descriptor: >-
   pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes,
-  small mole under left eye, long wavy dark chestnut hair, athletic slim build,
-  balanced proportions, medium bust, medium rounded hips
+  small mole under left eye, long wavy dark chestnut hair, athletic hourglass figure,
+  full bust, defined waist, medium hips
 positive: >-
   {{ fixed_descriptor }},
   {{ action }} at {{ location }} during {{ time_of_day }}, wearing {{ outfit }},
@@ -18,4 +18,4 @@ variables:
   action: [sitting with an iced coffee, walking, reading a book, laughing]
   location: [a beach café in Montañita, Malecón 2000 in Guayaquil, Quito old town, a rooftop café]
   time_of_day: [golden hour, soft daylight, overcast morning]
-  outfit: [a white linen dress, a knit sweater and jeans, a light blazer and white shirt]
+  outfit: [a fitted white linen dress with a modest neckline, a fitted knit sweater and jeans, a tailored light blazer and fitted white shirt]
