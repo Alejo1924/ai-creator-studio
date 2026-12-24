@@ -18,6 +18,20 @@ PROHIBIDA = re.compile(
 )
 
 
+# Lista blanca ESTRICTA (excepción (b) del dueño): SOLO esta frase y SOLO en estos dos ids.
+FRASE_ENTERIZO = "athletic one-piece, full coverage"
+IDS_ENTERIZO = frozenset({"ref_onepiece_front", "ref_onepiece_back"})
+ENTERIZO = re.compile(r"one[- ]?piece|swimwear", re.IGNORECASE)
+
+
+def ropa_prohibida(texto: str, vid: str) -> list[str]:
+    """Términos de ropa vetados que quedan tras aplicar la lista blanca (vacío = limpio)."""
+    t = " ".join(texto.split())
+    if vid in IDS_ENTERIZO:
+        t = t.replace(FRASE_ENTERIZO, "")
+    return [m.group(0) for r in (PROHIBIDA, ENTERIZO) for m in r.finditer(t)]
+
+
 def _cfg() -> dict:  # type: ignore[type-arg]
     return yaml.safe_load(YAML.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
 
@@ -38,12 +52,47 @@ def _vs() -> list[dict]:  # type: ignore[type-arg]
     return [v for v in _todas() if re.fullmatch(r"v\d\d", v["id"])]
 
 
-def test_son_24_variaciones_mas_2_referencias_unicas() -> None:
+def test_son_24_variaciones_mas_4_referencias_unicas() -> None:
     vs = _vs()
     assert len(vs) == 24
-    assert {v["id"] for v in _todas()} - {v["id"] for v in vs} == {"ref_front", "ref_back"}
-    assert len({v["id"] for v in _todas()}) == 26
-    assert len({v["prompt"] for v in _todas()}) == 26
+    assert {v["id"] for v in _todas()} - {v["id"] for v in vs} == {
+        "ref_front", "ref_back", "ref_onepiece_front", "ref_onepiece_back"}
+    assert len({v["id"] for v in _todas()}) == 28
+    assert len({v["prompt"] for v in _todas()}) == 28
+
+
+def test_lista_blanca_enterizo_solo_frase_exacta_y_solo_en_esos_ids() -> None:
+    cfg = _cfg()
+    pol = cfg["dataset"]["one_piece_policy"]
+    assert set(pol["ids"]) == IDS_ENTERIZO and pol["phrase"] == FRASE_ENTERIZO
+    assert pol["content_rating"] == "sfw" and pol["intended_use"] == "internal"
+    assert pol["output"] == "pending_only" and pol["public_use"] is False
+    assert 2 <= pol["max_in_lora_dataset"] <= 4
+    por_id = {v["id"]: v for v in _todas()}
+    for vid, v in por_id.items():
+        for campo in ("prompt", "caption"):
+            texto = _norm(v[campo])
+            if vid in IDS_ENTERIZO:
+                assert FRASE_ENTERIZO in texto and texto.count("one-piece") == 1, (vid, campo)
+                assert v["content_rating"] == "sfw" and v["intended_use"] == "internal"
+                assert "opaque" in texto and "high crew neckline" in texto
+                assert "full body" in texto and "camera at eye level" in texto
+                for malo in ("wet", "high-cut", "over her shoulder", "arch", "low angle", "close-up"):
+                    assert malo not in texto, (vid, malo)
+            else:
+                assert "one-piece" not in texto, (vid, campo)  # fuera de la lista blanca: prohibido
+
+
+def test_lista_blanca_no_relaja_otros_terminos() -> None:
+    ok = f"wearing an opaque {FRASE_ENTERIZO}"
+    assert ropa_prohibida(ok, "ref_onepiece_front") == []
+    assert ropa_prohibida(ok, "ref_front") != []  # la frase sigue vetada fuera de sus ids
+    assert ropa_prohibida(ok, "v01") != []
+    for malo in ("bikini", "swimsuit", "swimwear", "bodysuit", "lingerie", "see-through", "cleavage", "low-cut"):
+        for vid in (*IDS_ENTERIZO, "v01"):
+            assert ropa_prohibida(f"{ok}, {malo}", vid) != [], (vid, malo)
+    assert ropa_prohibida("athletic one-piece", "ref_onepiece_back") != []  # sin «full coverage»
+    assert ropa_prohibida("athletic one-piece, full coverage, one-piece", "ref_onepiece_back") != []
 
 
 def test_referencias_fitness_neutras_y_opacas() -> None:
@@ -78,7 +127,7 @@ def test_variaciones_pasan_blocklist_descriptor_adulto_y_silueta() -> None:
             assert descriptor in texto, (v["id"], campo)
             assert SILUETA in texto, (v["id"], campo)
             assert find_violations(texto) == [], (v["id"], campo)
-            assert not PROHIBIDA.search(texto), (v["id"], campo)
+            assert ropa_prohibida(texto, v["id"]) == [], (v["id"], campo)
             assert not any(x in texto for x in VIEJOS), (v["id"], campo)
         assert "9:16" in v["prompt"], v["id"]
         assert "fitted" in v["prompt"] or "tailored" in v["prompt"], v["id"]
