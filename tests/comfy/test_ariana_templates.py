@@ -56,7 +56,7 @@ def test_image_descriptor_matches_persona_and_is_adult() -> None:
     img = _images()
     assert img["trigger"] == "pers0na_ai"  # idéntico al de training/lora_plan.yaml
     assert d.startswith("pers0na_ai,") == bool(img["use_trigger"])  # sin LoRA: sin trigger
-    assert "adult woman in her late twenties" in d and "full bust" in d
+    assert "adult woman in her late twenties" in d and "rounded bust" in d
     assert "medium bust" not in d
 
 
@@ -64,8 +64,8 @@ def test_fixed_descriptor_complete_and_style_quality_terms() -> None:
     img = _images()
     d = " ".join(img["descriptor"].split())
     for part in ("oval face", "warm tan skin", "dark brown almond eyes", "small mole under left eye",
-                 "long wavy dark chestnut hair", "athletic fitness build with visible muscle tone",
-                 "very large, full bust", "pronounced hourglass figure", "very narrow waist",
+                 "long wavy dark chestnut hair", "curvy athletic build, strong and muscular but fuller",
+                 "very large, full, rounded bust", "pronounced hourglass figure", "very narrow waist",
                  "wide hips"):
         assert part in d, part
     s = " ".join(img["style"].split())

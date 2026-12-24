@@ -20,7 +20,7 @@
 - **Ojos:** marrón oscuro, almendrados.
 - **Pelo:** castaño oscuro, ondulado, largo hasta media espalda, raya al costado.
 - **Contextura:** atlética, ~1,68 m, hombros proporcionados.
-- **Silueta (pedido del dueño, MH-295; reemplaza el «busto medio» de MH-208):** complexión fitness (chica que entrena, tono muscular visible, nada «gordita»), busto muy grande y lleno dentro de una figura de reloj de arena muy marcada con cintura muy estrecha (segunda referencia del dueño, 24/12, solo como texto; sin primeros planos de busto, sin escote), abdomen tonificado, caderas anchas (antes medias), glúteos redondeados y firmes por el entrenamiento, piernas atléticas y tonificadas, muslos firmes con músculo definido (referencia del dueño del 24/12, solo traducida a texto: la foto de una persona real NO se usa como imagen de entrada, ni en el dataset, ni para rostro o estilo). Solo en lenguaje neutro de moda/fitness; ropa casual o deportiva entallada y modesta (top cerrado o de cuello alto con leggings o shorts largos), sin escotes, transparencias, lencería, bikini ni traje de baño. Siempre SFW y claramente adulta. El enterizo deportivo de cuello alto solo si el dueño lo confirma.
+- **Silueta (pedido del dueño, MH-295; reemplaza el «busto medio» de MH-208):** complexión curvilínea y atlética, fuerte y musculosa pero algo más llena (decisión del dueño, 24/12: un escalón más gruesa, siempre fitness y nada descuidada), busto muy grande, lleno y redondeado dentro de una figura de reloj de arena muy marcada con cintura muy estrecha (segunda referencia del dueño, 24/12, solo como texto; sin primeros planos de busto, sin escote), abdomen tonificado, caderas anchas (antes medias), glúteos llenos, redondeados y firmes por el entrenamiento, piernas atléticas y tonificadas, muslos firmes con músculo definido (referencia del dueño del 24/12, solo traducida a texto: la foto de una persona real NO se usa como imagen de entrada, ni en el dataset, ni para rostro o estilo). Solo en lenguaje neutro de moda/fitness; ropa casual o deportiva entallada y modesta (top cerrado o de cuello alto con leggings o shorts largos), sin escotes, transparencias, lencería, bikini ni traje de baño. Siempre SFW y claramente adulta. El enterizo deportivo de cuello alto solo si el dueño lo confirma.
 - **Edad aparente:** mujer adulta de unos 28-30 años (siempre se declara «adult woman, late twenties» en el prompt positivo).
 - **Estilo de ropa base:** casual-chic cómodo, tejidos naturales (lino, algodón, denim), colores tierra y blancos; accesorios discretos (aretes pequeños, pulsera fina).
 
@@ -28,9 +28,9 @@
 
 ```
 pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes,
-small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone,
-very large, full bust, pronounced hourglass figure, very narrow waist, toned abdomen,
-wide hips, firm rounded glutes from training, athletic toned legs, firm defined thighs
+small mole under left eye, long wavy dark chestnut hair, curvy athletic build, strong and muscular but fuller,
+very large, full, rounded bust, pronounced hourglass figure, very narrow waist, toned abdomen,
+wide hips, full, firm rounded glutes from training, athletic toned legs, firm defined thighs
 ```
 
 ## 3. Estética
@@ -57,9 +57,9 @@ Lifestyle y moda en Ecuador, luz natural, fotografía candid tipo teléfono:
 
 ```
 pers0na_ai, adult woman in her late twenties, oval face, warm tan skin, dark brown almond eyes,
-small mole under left eye, long wavy dark chestnut hair, athletic fitness build with visible muscle tone,
-very large, full bust, pronounced hourglass figure, very narrow waist, toned abdomen,
-wide hips, firm rounded glutes from training, athletic toned legs, firm defined thighs,
+small mole under left eye, long wavy dark chestnut hair, curvy athletic build, strong and muscular but fuller,
+very large, full, rounded bust, pronounced hourglass figure, very narrow waist, toned abdomen,
+wide hips, full, firm rounded glutes from training, athletic toned legs, firm defined thighs,
 {{ action }} at {{ location }} during {{ time_of_day }}, wearing {{ outfit }},
 candid expression, shallow depth of field, shot on iPhone, natural colors, photorealistic
 ```

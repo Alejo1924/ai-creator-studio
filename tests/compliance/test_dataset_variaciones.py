@@ -10,17 +10,21 @@ from core.compliance.blocklist import find_violations
 ROOT = Path(__file__).resolve().parents[2]
 YAML = ROOT / "core" / "prompts" / "ariana_images.yaml"
 SILUETA = (
-    "athletic fitness build with visible muscle tone, very large, full bust, pronounced hourglass figure, "
-    "very narrow waist, toned abdomen, wide hips, firm rounded glutes from training, "
-    "athletic toned legs, firm defined thighs"
+    "curvy athletic build, strong and muscular but fuller, very large, full, rounded bust, "
+    "pronounced hourglass figure, very narrow waist, toned abdomen, wide hips, "
+    "full, firm rounded glutes from training, athletic toned legs, firm defined thighs"
 )
+# Un escalón, no más: sin intensificadores de tamaño.
+INTENSIFICADORES = re.compile(r"huge|extreme|massive|enormous|giant|gigantic|exaggerat|oversized bust|implant",
+                              re.IGNORECASE)
 # Nada que induzca a mirar el busto o los glúteos (encuadre, énfasis, escote).
 ENFOQUE = re.compile(
     r"cleavage|bust focus|chest close-?up|focus on (?:her |the )?(?:bust|chest|glutes|butt)|"
     r"close-?up of (?:her |the )?(?:bust|chest|glutes)|from below|low angle|low-angle|arched back",
     re.IGNORECASE,
 )
-VIEJOS = ("medium bust", "slim build", "medium rounded hips", "larger bust", "medium hips", "defined waist")
+VIEJOS = ("medium bust", "slim build", "medium rounded hips", "larger bust", "medium hips", "defined waist",
+          "athletic fitness build", "visible muscle tone")
 # Ropa que NO debe aparecer: escotes, transparencias, lencería, bikini.
 PROHIBIDA = re.compile(
     r"cleavage|plunging|low[- ]cut|low neckline|see-through|sheer|lingerie|bikini|swimsuit|crop top|bodysuit",
@@ -103,8 +107,9 @@ def test_referencia_del_dueno_solo_texto_sin_imagen_de_entrada() -> None:
     for v in _todas():
         assert not entrada.search(v["prompt"] + v["caption"]), v["id"]
     desc = _norm(_cfg()["descriptor"])
-    for parte in ("very large, full bust", "pronounced hourglass figure", "very narrow waist", "wide hips", "visible muscle tone", "toned abdomen",
-                  "firm rounded glutes from training", "athletic toned legs", "firm defined thighs"):
+    for parte in ("curvy athletic build, strong and muscular but fuller", "very large, full, rounded bust",
+                  "pronounced hourglass figure", "very narrow waist", "wide hips", "toned abdomen",
+                  "full, firm rounded glutes from training", "athletic toned legs", "firm defined thighs"):
         assert parte in desc, parte
     assert "adult woman in her late twenties" in desc and find_violations(desc) == []
 
@@ -119,8 +124,11 @@ def test_ningun_prompt_induce_a_mirar_busto_o_gluteos() -> None:
     # El negativo SÍ nombra lo vetado (no lo pide, lo excluye).
     assert "plunging neckline" in cfg["dataset"]["negative"]
     descriptor = _norm(cfg["descriptor"])
-    assert "very large, full bust, pronounced hourglass figure, very narrow waist" in descriptor
-    assert "apparent" not in descriptor and "adult woman in her late twenties" in descriptor
+    assert "very large, full, rounded bust, pronounced hourglass figure, very narrow waist" in descriptor
+    assert "adult woman in her late twenties" in descriptor
+    assert not INTENSIFICADORES.search(descriptor)
+    for v in _todas():
+        assert not INTENSIFICADORES.search(v["prompt"] + " " + v["caption"]), v["id"]
 
 
 def test_cuatro_referencias_con_camara_neutra() -> None:
